@@ -1,0 +1,114 @@
+import { Router } from "express";
+import { z } from "zod";
+import bcrypt from "bcryptjs";
+import { prisma } from "../../lib/prisma.js";
+import { endpoint, entityId, httpError, validate } from "../../lib/http.js";
+import { email, password, registerSchema } from "../auth/auth.schemas.js";
+import { publicUserSelect } from "../auth/auth.service.js";
+import { exerciseInclude } from "../training/catalog.js";
+import { id, measurementTypes } from "../training/training.schemas.js";
+
+export const adminRouter = Router();
+
+const userSchema = z.object({
+  firstName: registerSchema.shape.firstName,
+  lastName: z.string().trim().max(100),
+  email,
+  password: password.optional(),
+  role: z.enum(["client", "admin"]),
+  status: z.enum(["active", "onboarding", "blocked"])
+});
+
+const mediaSchema = z.object({
+  mediaType: z.enum(["image", "video"]),
+  url: z.string().trim().max(1000).refine((value) => {
+    if (/^\/exercise-demos\/[a-z-]+\.png$/.test(value)) return true;
+    try { return new URL(value).protocol === "https:"; } catch { return false; }
+  }, "Введите ссылку HTTPS на демонстрационный материал"),
+  caption: z.string().trim().max(255).optional()
+});
+
+const exerciseSchema = z.object({
+  name: z.string().trim().min(1, "Введите название упражнения").max(150),
+  description: z.string().trim().min(1, "Добавьте описание").max(4000),
+  instructions: z.string().trim().min(1, "Добавьте инструкцию").max(8000),
+  difficulty: z.enum(["beginner", "intermediate", "advanced"]),
+  measurementType: z.enum(measurementTypes),
+  muscleGroupIds: z.array(id).max(8),
+  media: z.array(mediaSchema).max(8)
+});
+
+adminRouter.get("/", endpoint(async () => {
+  const [users, exercises, muscleGroups, workouts, completed, measurements] = await Promise.all([
+    prisma.user.findMany({ where: { deletedAt: null }, select: { ...publicUserSelect, failedLoginAttempts: true }, orderBy: { id: "desc" } }),
+    prisma.exercise.findMany({ where: { status: "active" }, include: exerciseInclude, orderBy: { name: "asc" } }),
+    prisma.muscleGroup.findMany({ orderBy: { name: "asc" } }),
+    prisma.workout.count(),
+    prisma.workoutSession.count({ where: { status: "completed" } }),
+    prisma.progressRecord.count()
+  ]);
+  return { users, exercises, muscleGroups, stats: { workouts, completed, measurements } };
+}));
+
+adminRouter.post("/users", endpoint(async (req) => {
+  const { password: secret, ...data } = validate(userSchema, req.body);
+  if (!secret) throw httpError(400, "Введите пароль нового пользователя");
+  return prisma.user.create({ data: { ...data, passwordHash: await bcrypt.hash(secret, 12) }, select: publicUserSelect });
+}, 201));
+
+adminRouter.put("/users/:id", endpoint(async (req) => {
+  const userId = entityId(req.params.id);
+  const { password: secret, ...data } = validate(userSchema, req.body);
+  if (userId === req.userId && (data.role !== "admin" || data.status !== "active")) {
+    throw httpError(400, "Текущая учётная запись должна оставаться активным администратором");
+  }
+  if (secret) data.passwordHash = await bcrypt.hash(secret, 12);
+  return prisma.user.update({ where: { id: userId, deletedAt: null }, data, select: publicUserSelect });
+}));
+
+adminRouter.delete("/users/:id", endpoint(async (req) => {
+  const userId = entityId(req.params.id);
+  if (userId === req.userId) throw httpError(400, "Текущую учётную запись удалить нельзя");
+  return prisma.user.update({
+    where: { id: userId, deletedAt: null },
+    data: { deletedAt: new Date(), status: "blocked" },
+    select: publicUserSelect
+  });
+}));
+
+async function saveExercise(input, exerciseId) {
+  const { muscleGroupIds, media, ...details } = input;
+  const ids = [...new Set(muscleGroupIds)];
+  const muscles = ids.map((muscleGroupId) => ({ muscleGroupId }));
+  const files = media.map((item, sortOrder) => ({ ...item, sortOrder }));
+  return prisma.$transaction(async (db) => {
+    if (await db.muscleGroup.count({ where: { id: { in: ids } } }) !== ids.length) {
+      throw httpError(400, "Выбрана неизвестная группа мышц");
+    }
+    if (!exerciseId) {
+      return db.exercise.create({
+        data: { ...details, muscleGroups: { create: muscles }, media: { create: files } }, include: exerciseInclude
+      });
+    }
+    const current = await db.exercise.findUnique({
+      where: { id: exerciseId, status: "active" },
+      include: { _count: { select: { workoutExercises: true, sessionExercises: true, goals: true } } }
+    });
+    if (!current) throw httpError(404, "Упражнение не найдено");
+    if (current.measurementType !== details.measurementType &&
+        (current.catalogKey || Object.values(current._count).some(Boolean))) {
+      throw httpError(409, "Способ измерения используется в программах или результатах");
+    }
+    return db.exercise.update({
+      where: { id: exerciseId },
+      data: { ...details, muscleGroups: { deleteMany: {}, create: muscles }, media: { deleteMany: {}, create: files } },
+      include: exerciseInclude
+    });
+  }, { isolationLevel: "Serializable" });
+}
+
+adminRouter.post("/exercises", endpoint((req) => saveExercise(validate(exerciseSchema, req.body)), 201));
+adminRouter.put("/exercises/:id", endpoint((req) => saveExercise(validate(exerciseSchema, req.body), entityId(req.params.id))));
+adminRouter.delete("/exercises/:id", endpoint((req) => (
+  prisma.exercise.update({ where: { id: entityId(req.params.id), status: "active" }, data: { status: "archived" } })
+)));

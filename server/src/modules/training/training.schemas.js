@@ -1,0 +1,78 @@
+import { z } from "zod";
+import { entityId } from "../../lib/http.js";
+
+export const id = z.string().transform(entityId);
+export const dateTime = z.iso.datetime({ offset: true, error: "Укажите дату и время" }).transform((value) => new Date(value));
+export const date = z.iso.date({ error: "Укажите корректную дату" }).transform((value) => new Date(value));
+export const measurementTypes = ["reps", "weight_reps", "duration", "distance_duration"];
+const integer = (max, min = 1) => z.number({ error: "Введите число" }).int().min(min).max(max);
+export const amount = (max, min = 0) => z.number({ error: "Введите число" }).min(min).max(max)
+  .refine((value) => Math.abs(value * 100 - Math.round(value * 100)) < 0.001, "Укажите не более двух знаков после запятой");
+export const optional = (schema) => schema.nullish().transform((value) => value ?? null);
+const text = (max) => z.string().trim().max(max);
+
+export const workoutSchema = z.object({
+  title: text(150).min(1, "Введите название тренировки"),
+  description: optional(text(2000)),
+  exercises: z.array(z.object({
+    exerciseId: id,
+    plannedSets: integer(20),
+    plannedReps: optional(integer(999)),
+    plannedRepsBySet: z.array(integer(999)).max(20).default([]),
+    plannedWeight: optional(amount(9999)),
+    plannedDurationSeconds: optional(integer(86400)),
+    plannedDistanceMeters: optional(amount(999999, 0.01)),
+    restSeconds: optional(integer(3600, 0))
+  }).refine(({ plannedSets, plannedRepsBySet }) => !plannedRepsBySet.length || plannedRepsBySet.length === plannedSets,
+    "Укажите число повторений для каждого подхода"
+  )).min(1, "Добавьте хотя бы одно упражнение").max(30, "Можно добавить до 30 упражнений")
+});
+
+export const scheduleSchema = z.object({ workoutId: id, scheduledAt: dateTime });
+export const rescheduleSchema = scheduleSchema.pick({ scheduledAt: true });
+
+export const sessionSchema = z.object({
+  feeling: integer(5),
+  comment: optional(text(2000)),
+  exercises: z.array(z.object({
+    id,
+    sets: z.array(z.object({
+      setNumber: integer(20),
+      reps: optional(integer(999)),
+      weight: optional(amount(9999)),
+      durationSeconds: optional(integer(86400)),
+      distanceMeters: optional(amount(999999, 0.01))
+    })).max(20)
+  })).min(1).max(30)
+});
+
+export const goalSchema = z.object({
+  title: text(150).min(1, "Введите название цели"),
+  goalType: z.enum(["weekly", "metric", "exercise"]),
+  metricTypeId: optional(id),
+  exerciseId: optional(id),
+  startValue: optional(amount(99999999)),
+  targetValue: amount(99999999, 0.01),
+  startDate: date,
+  targetDate: optional(date)
+}).superRefine((data, context) => {
+  const fail = (message) => context.addIssue({ code: "custom", message });
+  if (data.targetDate && data.targetDate < data.startDate) fail("Дата окончания должна быть не раньше даты начала");
+  if (data.goalType === "metric" && !data.metricTypeId) fail("Выберите показатель тела");
+  if (data.goalType === "metric" && data.startValue === null) fail("Укажите исходное значение");
+  if (data.goalType === "exercise" && !data.exerciseId) fail("Выберите упражнение");
+  if (data.goalType === "weekly" && (!Number.isInteger(data.targetValue) || data.targetValue > 70)) {
+    fail("Укажите целое число тренировок от 1 до 70");
+  }
+});
+
+export const progressSchema = z.object({
+  recordedAt: dateTime.default(() => new Date()),
+  values: z.array(z.object({ metricTypeId: id, value: amount(1000, 0.01) })).min(1, "Добавьте хотя бы один замер").max(10)
+});
+
+export const periodSchema = z.object({
+  from: dateTime.optional(),
+  to: dateTime.optional(),
+  timeZone: z.string().max(80).default("UTC")
+}).refine(({ from, to }) => !from || !to || from < to, "Дата окончания должна быть позже даты начала");

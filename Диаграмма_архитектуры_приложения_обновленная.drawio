@@ -1,0 +1,61 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="Electron" agent="Codex" version="29.5.2" type="device" compressed="false" modified="2026-11-16T12:00:00.000Z">
+  <diagram name="Архитектура приложения" id="fitness-app-architecture">
+    <mxGraphModel dx="1566" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="900" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="client" value="&lt;font style=&quot;font-size:16px;&quot;&gt;&lt;b&gt;Desktop / Mobile Browser&lt;/b&gt;&lt;/font&gt;" style="verticalAlign=top;align=center;spacingTop=8;spacingLeft=2;spacingRight=12;shape=cube;size=10;direction=south;fontStyle=4;html=1;whiteSpace=wrap;fontFamily=Times New Roman;fontSize=16;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="60" y="230" width="310" height="330" as="geometry" />
+        </mxCell>
+        <mxCell id="react" value="&lt;div style=&quot;font-size:16px;&quot;&gt;&lt;b&gt;React SPA&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;height:8px;&quot;&gt;&lt;/div&gt;&lt;div style=&quot;font-size:14px;&quot;&gt;React 18.3.1&lt;/div&gt;&lt;div style=&quot;font-size:14px;&quot;&gt;JavaScript&lt;/div&gt;" style="verticalAlign=top;align=center;spacingTop=8;spacingLeft=2;spacingRight=12;shape=cube;size=10;direction=south;fontStyle=4;html=1;whiteSpace=wrap;fontFamily=Times New Roman;fontSize=15;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="100" y="300" width="230" height="180" as="geometry" />
+        </mxCell>
+        <mxCell id="host" value="&lt;font style=&quot;font-size:16px;&quot;&gt;&lt;b&gt;Docker Host — Windows / Linux Server&lt;/b&gt;&lt;/font&gt;" style="verticalAlign=top;align=center;spacingTop=8;spacingLeft=2;spacingRight=12;shape=cube;size=10;direction=south;fontStyle=4;html=1;whiteSpace=wrap;fontFamily=Times New Roman;fontSize=16;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="470" y="60" width="1060" height="780" as="geometry" />
+        </mxCell>
+        <mxCell id="compose" value="&lt;font style=&quot;font-size:16px;&quot;&gt;&lt;b&gt;Docker Compose&lt;/b&gt;&lt;/font&gt;" style="verticalAlign=top;align=center;spacingTop=8;spacingLeft=2;spacingRight=12;shape=cube;size=10;direction=south;fontStyle=4;html=1;whiteSpace=wrap;fontFamily=Times New Roman;fontSize=15;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="515" y="120" width="970" height="660" as="geometry" />
+        </mxCell>
+        <mxCell id="nginx_container" value="&lt;font style=&quot;font-size:15px;&quot;&gt;&lt;b&gt;Docker Container&lt;/b&gt;&lt;/font&gt;" style="verticalAlign=top;align=center;spacingTop=8;spacingLeft=2;spacingRight=12;shape=cube;size=10;direction=south;fontStyle=4;html=1;whiteSpace=wrap;fontFamily=Times New Roman;fontSize=15;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="570" y="230" width="230" height="260" as="geometry" />
+        </mxCell>
+        <mxCell id="nginx" value="&lt;div style=&quot;font-size:16px;&quot;&gt;&lt;b&gt;nginx:alpine&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;height:8px;&quot;&gt;&lt;/div&gt;" style="rounded=0;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Times New Roman;fontSize=14;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="610" y="300" width="150" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="backend_container" value="&lt;font style=&quot;font-size:15px;&quot;&gt;&lt;b&gt;Docker Container&lt;/b&gt;&lt;/font&gt;" style="verticalAlign=top;align=center;spacingTop=8;spacingLeft=2;spacingRight=12;shape=cube;size=10;direction=south;fontStyle=4;html=1;whiteSpace=wrap;fontFamily=Times New Roman;fontSize=15;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="870" y="180" width="300" height="360" as="geometry" />
+        </mxCell>
+        <mxCell id="backend" value="&lt;div style=&quot;font-size:16px;&quot;&gt;&lt;b&gt;Backend Server&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;height:8px;&quot;&gt;&lt;/div&gt;&lt;div style=&quot;font-size:14px;&quot;&gt;Node.js 20-slim&lt;/div&gt;&lt;div style=&quot;font-size:14px;&quot;&gt;Express 4.21&lt;/div&gt;&lt;div style=&quot;font-size:14px;&quot;&gt;Prisma ORM 6.6&lt;/div&gt;&lt;div style=&quot;font-size:14px;&quot;&gt;JWT&lt;/div&gt;" style="rounded=0;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Times New Roman;fontSize=14;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="910" y="250" width="220" height="220" as="geometry" />
+        </mxCell>
+        <mxCell id="db_container" value="&lt;font style=&quot;font-size:15px;&quot;&gt;&lt;b&gt;Docker Container&lt;/b&gt;&lt;/font&gt;" style="verticalAlign=top;align=center;spacingTop=8;spacingLeft=2;spacingRight=12;shape=cube;size=10;direction=south;fontStyle=4;html=1;whiteSpace=wrap;fontFamily=Times New Roman;fontSize=15;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="880" y="600" width="280" height="150" as="geometry" />
+        </mxCell>
+        <mxCell id="database" value="&lt;div style=&quot;font-size:16px;&quot;&gt;&lt;b&gt;PostgreSQL 16&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;height:8px;&quot;&gt;&lt;/div&gt;" style="rounded=0;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Times New Roman;fontSize=14;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="920" y="650" width="200" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="e_react_nginx" value="HTTPS" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#000000;strokeWidth=1;endArrow=classic;endFill=1;startArrow=classic;startFill=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;exitPerimeter=1;entryX=0;entryY=0.5;entryDx=0;entryDy=0;entryPerimeter=1;fontFamily=Times New Roman;fontSize=14;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="react" target="nginx">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="0" y="-12" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_nginx_backend" value="HTTP / REST API" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#000000;strokeWidth=1;endArrow=classic;endFill=1;startArrow=classic;startFill=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;exitPerimeter=1;entryX=0;entryY=0.5;entryDx=0;entryDy=0;entryPerimeter=1;fontFamily=Times New Roman;fontSize=14;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="nginx" target="backend">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="0" y="-12" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_backend_db" value="TCP/IP / Prisma" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#000000;strokeWidth=1;endArrow=classic;endFill=1;startArrow=classic;startFill=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;exitPerimeter=1;entryX=0;entryY=0.5;entryDx=0;entryDy=0;entryPerimeter=1;fontFamily=Times New Roman;fontSize=14;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="backend" target="database">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="0" y="-12" as="offset" />
+            <Array as="points">
+              <mxPoint x="1020" y="560" />
+              <mxPoint x="830" y="560" />
+              <mxPoint x="830" y="685" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

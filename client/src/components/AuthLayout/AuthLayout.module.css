@@ -1,0 +1,129 @@
+.page {
+  display: grid;
+  min-height: 100svh;
+  grid-template-columns: minmax(22rem, 0.9fr) minmax(30rem, 1.1fr);
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 78% 15%, rgb(213 244 184 / 56%), transparent 26rem),
+    #ffffff;
+}
+
+.visual {
+  position: relative;
+  isolation: isolate;
+  min-height: 100svh;
+  overflow: hidden;
+  padding: clamp(2rem, 4vw, 4rem);
+  background:
+    linear-gradient(145deg, rgb(248 253 243 / 96%), rgb(220 246 197 / 90%));
+}
+
+.visual::before,
+.visual::after {
+  position: absolute;
+  z-index: -2;
+  border-radius: 50%;
+  content: "";
+}
+
+.visual::before {
+  top: -14rem;
+  right: -12rem;
+  width: 36rem;
+  height: 36rem;
+  background: rgb(255 255 255 / 65%);
+}
+
+.visual::after {
+  right: -8rem;
+  bottom: -15rem;
+  width: 38rem;
+  height: 38rem;
+  background: rgb(148 213 92 / 34%);
+}
+
+.message {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  max-width: 30rem;
+  flex-direction: column;
+  margin-top: clamp(6rem, 15vh, 10rem);
+}
+
+.message p,
+.message strong {
+  margin: 0;
+  color: var(--color-ink);
+  font-size: clamp(2.8rem, 4.2vw, 5rem);
+  font-weight: 850;
+  letter-spacing: -0.06em;
+  line-height: 0.98;
+}
+
+.message strong {
+  color: var(--color-primary-dark);
+}
+
+.message span {
+  max-width: 25rem;
+  margin-top: 1.5rem;
+  color: var(--color-muted);
+  font-size: 1.08rem;
+  line-height: 1.55;
+}
+
+.visual > img {
+  position: absolute;
+  z-index: -1;
+  right: -7rem;
+  bottom: -4rem;
+  width: min(43rem, 65vw);
+  filter: drop-shadow(0 1rem 1.2rem rgb(40 75 26 / 16%));
+}
+
+.formSide {
+  display: grid;
+  min-height: 100svh;
+  align-items: center;
+  padding: clamp(2rem, 5vw, 6rem);
+}
+
+.formContainer {
+  width: min(100%, 34rem);
+  margin: 0 auto;
+}
+
+.compact .formContainer {
+  width: min(100%, 46rem);
+}
+
+.mobileLogo {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .page {
+    display: block;
+    overflow: visible;
+    background: #ffffff;
+  }
+
+  .visual {
+    display: none;
+  }
+
+  .formSide {
+    display: block;
+    min-height: 100svh;
+    padding: 1.6rem 1.35rem 2rem;
+    background:
+      radial-gradient(circle at 100% 0%, rgb(217 246 190 / 78%), transparent 16rem),
+      #ffffff;
+  }
+
+  .mobileLogo {
+    display: block;
+    margin-bottom: clamp(3rem, 9vh, 5.5rem);
+  }
+}

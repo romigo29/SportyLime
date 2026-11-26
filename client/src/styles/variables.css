@@ -1,0 +1,14 @@
+:root {
+  --color-primary: #68c817;
+  --color-primary-dark: #4a9f10;
+  --color-ink: #101913;
+  --color-muted: #566159;
+  --color-page: #f5f7f4;
+  --color-border: #dfe5df;
+  font-family: Inter, "Segoe UI", Arial, sans-serif;
+  color: var(--color-ink);
+  background: var(--color-page);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+

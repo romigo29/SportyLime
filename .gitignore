@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.env
+*.log
+.idea/
+.vscode/
+.DS_Store
+coverage/
+uploads/
+.codex_docs/
+.codex_review/
+

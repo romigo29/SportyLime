@@ -1,0 +1,36 @@
+import { z } from "zod";
+
+export const email = z
+  .string()
+  .trim()
+  .email("Введите корректный email")
+  .max(255, "Email слишком длинный")
+  .transform((value) => value.toLowerCase());
+
+export const password = z
+  .string()
+  .min(8, "Пароль должен содержать не менее 8 символов")
+  .max(72, "Пароль должен содержать не более 72 символов")
+  .regex(/[a-zа-яё]/i, "Добавьте в пароль букву")
+  .regex(/\d/, "Добавьте в пароль цифру");
+
+export const registerSchema = z.object({
+  firstName: z.string().trim().min(2, "Введите имя").max(100, "Имя слишком длинное"),
+  email,
+  password
+});
+
+export const loginSchema = z.object({
+  email,
+  password: z.string().min(1, "Введите пароль").max(72, "Пароль слишком длинный")
+});
+
+export const profileSetupSchema = z.object({
+  experienceLevel: z.enum(["beginner", "intermediate", "advanced"]),
+  trainingLocation: z.enum(["home", "gym", "both"]),
+  preferredSessionsPerWeek: z.coerce.number().int().min(1).max(7),
+  preferredDurationMinutes: z.coerce.number().int().min(15).max(180),
+  primaryGoal: z.enum(["fitness", "strength", "muscle", "endurance", "weight"]).default("fitness"),
+  trainingTypes: z.array(z.enum(["strength", "functional", "cardio", "stretching", "hiit"])).max(5).default([]).transform((types) => [...new Set(types)]),
+  heightCm: z.number().int().min(50).max(270).nullable().optional()
+});
