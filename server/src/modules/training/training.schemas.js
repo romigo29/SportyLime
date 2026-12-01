@@ -4,26 +4,36 @@ import { entityId } from "../../lib/http.js";
 export const id = z.string().transform(entityId);
 export const dateTime = z.iso.datetime({ offset: true, error: "Укажите дату и время" }).transform((value) => new Date(value));
 export const date = z.iso.date({ error: "Укажите корректную дату" }).transform((value) => new Date(value));
-export const measurementTypes = ["reps", "weight_reps", "duration", "distance_duration"];
+export const measurementTypes = ["reps", "weight_reps", "reps_optional_weight", "duration", "distance_duration"];
 const integer = (max, min = 1) => z.number({ error: "Введите число" }).int().min(min).max(max);
 export const amount = (max, min = 0) => z.number({ error: "Введите число" }).min(min).max(max)
   .refine((value) => Math.abs(value * 100 - Math.round(value * 100)) < 0.001, "Укажите не более двух знаков после запятой");
 export const optional = (schema) => schema.nullish().transform((value) => value ?? null);
 const text = (max) => z.string().trim().max(max);
+const maxSets = 20;
+const restSeconds = optional(integer(3600, 0));
+const setValues = z.object({
+  reps: optional(integer(999)),
+  weight: optional(amount(9999)),
+  durationSeconds: optional(integer(86400)),
+  distanceMeters: optional(amount(999999, 0.01))
+});
 
 export const workoutSchema = z.object({
   title: text(150).min(1, "Введите название тренировки"),
   description: optional(text(2000)),
   exercises: z.array(z.object({
     exerciseId: id,
-    plannedSets: integer(20),
+    sets: z.array(setValues.extend({ restSeconds })).min(1, "Добавьте хотя бы один подход").max(maxSets).optional(),
+    plannedSets: integer(maxSets).optional(),
     plannedReps: optional(integer(999)),
-    plannedRepsBySet: z.array(integer(999)).max(20).default([]),
+    plannedRepsBySet: z.array(integer(999)).max(maxSets).default([]),
     plannedWeight: optional(amount(9999)),
     plannedDurationSeconds: optional(integer(86400)),
     plannedDistanceMeters: optional(amount(999999, 0.01)),
-    restSeconds: optional(integer(3600, 0))
-  }).refine(({ plannedSets, plannedRepsBySet }) => !plannedRepsBySet.length || plannedRepsBySet.length === plannedSets,
+    restSeconds
+  }).refine(({ sets, plannedSets }) => sets || plannedSets, "Добавьте хотя бы один подход")
+    .refine(({ sets, plannedSets, plannedRepsBySet }) => sets || !plannedRepsBySet.length || plannedRepsBySet.length === plannedSets,
     "Укажите число повторений для каждого подхода"
   )).min(1, "Добавьте хотя бы одно упражнение").max(30, "Можно добавить до 30 упражнений")
 });
@@ -36,13 +46,7 @@ export const sessionSchema = z.object({
   comment: optional(text(2000)),
   exercises: z.array(z.object({
     id,
-    sets: z.array(z.object({
-      setNumber: integer(20),
-      reps: optional(integer(999)),
-      weight: optional(amount(9999)),
-      durationSeconds: optional(integer(86400)),
-      distanceMeters: optional(amount(999999, 0.01))
-    })).max(20)
+    sets: z.array(setValues.extend({ setNumber: integer(maxSets) })).max(maxSets)
   })).min(1).max(30)
 });
 

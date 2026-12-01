@@ -109,7 +109,7 @@ export function ProgressPage() {
   const [measuring, setMeasuring] = useState(false);
   const data = query.data;
   return <div className="sl-stack">
-    <PageHeader title="Прогресс" description="Тренировочная нагрузка, рекорды и динамика замеров" />
+    <PageHeader title="Прогресс" />
     <div><Button onClick={() => setMeasuring(true)}>Добавить замер</Button></div>
     <QueryState query={catalog} />
     {measuring && catalog.data && <MeasurementForm types={catalog.data.metricTypes} close={() => setMeasuring(false)} reload={query.reload} />}
@@ -143,7 +143,7 @@ export function HistoryPage() {
   const period = usePeriod();
   const query = useQuery(period.valid ? `/history?${periodQuery(period.from, period.to)}` : null);
   return <div className="sl-stack">
-    <PageHeader title="История" description="Журнал завершённых тренировок" />
+    <PageHeader title="История" />
     <PeriodFields period={period} />
     <QueryState query={query} />
     {query.data && (query.data.length ? query.data.map((item) => <Card key={item.id} className="sl-stack sl-compact">

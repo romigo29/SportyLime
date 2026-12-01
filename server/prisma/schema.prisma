@@ -144,6 +144,7 @@ model WorkoutExercise {
   plannedSets            Int      @map("planned_sets") @db.SmallInt
   plannedReps            Int?     @map("planned_reps") @db.SmallInt
   plannedRepsBySet       Int[]    @default([]) @map("planned_reps_by_set")
+  plannedSetDetails      Json?    @map("planned_set_details")
   plannedWeight          Decimal? @map("planned_weight") @db.Decimal(8, 2)
   plannedDurationSeconds Int?     @map("planned_duration_seconds")
   plannedDistanceMeters  Decimal? @map("planned_distance_meters") @db.Decimal(10, 2)
@@ -193,6 +194,7 @@ model SessionExercise {
   plannedSets            Int            @map("planned_sets") @db.SmallInt
   plannedReps            Int?           @map("planned_reps") @db.SmallInt
   plannedRepsBySet       Int[]          @default([]) @map("planned_reps_by_set")
+  plannedSetDetails      Json?          @map("planned_set_details")
   plannedWeight          Decimal?       @map("planned_weight") @db.Decimal(8, 2)
   plannedDurationSeconds Int?           @map("planned_duration_seconds")
   plannedDistanceMeters  Decimal?       @map("planned_distance_meters") @db.Decimal(10, 2)

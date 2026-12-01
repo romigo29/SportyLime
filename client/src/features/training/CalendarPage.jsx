@@ -109,7 +109,7 @@ export function CalendarPage() {
     schedule.reload();
   }
   return <div className="sl-stack">
-    <PageHeader title="Календарь" description="Планируйте занятия и открывайте тренировку в нужный день" />
+    <PageHeader title="Календарь" />
     <div className="sl-calendar-layout">
       <Card className="sl-stack">
         <div className="sl-row sl-between"><h2 className="sl-month">{formatDate(month, { month: "long", year: "numeric" })}</h2>

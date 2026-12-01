@@ -7,7 +7,7 @@ const goalTypes = { weekly: "Тренировки в неделю", metric: "П�
 const states = {
   upcoming: ["Скоро", "gray"], active: ["В работе", "green"], achieved: ["Достигнута", "green"], expired: ["Срок истёк", "orange"]
 };
-const recordUnits = { reps: "повт.", weight_reps: "кг", duration: "с", distance_duration: "м" };
+const recordUnits = { reps: "повт.", weight_reps: "кг", reps_optional_weight: "повт.", duration: "с", distance_duration: "м" };
 
 export function GoalCard({ goal, children }) {
   const [state, tone] = states[goal.state] ?? states.active;
@@ -89,7 +89,7 @@ export function GoalsPage() {
   const catalog = useQuery(editing ? "/catalog" : null);
   const action = useAction();
   return <div className="sl-stack">
-    <PageHeader title="Цели" description="Задавайте ориентиры и отслеживайте их достижение" />
+    <PageHeader title="Цели" />
     <div><Button onClick={() => setEditing("new")}>Поставить цель</Button></div>
     <QueryState query={goals} /><QueryState query={catalog} />
     {editing && catalog.data && <GoalForm key={editing === "new" ? editing : editing.id}

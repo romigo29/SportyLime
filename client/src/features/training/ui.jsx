@@ -17,10 +17,10 @@ export function Button({ children, to, variant = "primary", ...props }) {
     <button type="button" className={className} {...props}>{children}</button>;
 }
 
-export function Field({ label, children, ...props }) {
+export function Field({ label, children, hideLabel = false, ...props }) {
   const fieldId = useId();
   return <div className="sl-field">
-    <label htmlFor={fieldId}>{label}</label>
+    <label htmlFor={fieldId} className={hideLabel ? "sl-visually-hidden" : undefined}>{label}</label>
     {children ? cloneElement(children, { id: fieldId }) : <input {...props} id={fieldId} />}
   </div>;
 }

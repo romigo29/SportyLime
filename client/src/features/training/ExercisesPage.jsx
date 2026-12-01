@@ -14,7 +14,7 @@ export function ExercisesPage() {
     (!level || exercise.difficulty === level)
   ));
   return <div className="sl-stack">
-    <PageHeader title="Упражнения" description="Каталог упражнений с техникой выполнения" />
+    <PageHeader title="Упражнения" />
     <QueryState query={query} />
     {query.data && <>
       <Card className="sl-fields">

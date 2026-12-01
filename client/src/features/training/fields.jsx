@@ -1,10 +1,11 @@
+import { formatNumber } from "./api.js";
 import { Field, Options } from "./ui.jsx";
 
 export const levels = { beginner: "Новичок", intermediate: "Базовый", advanced: "Опытный" };
 export const locations = { home: "Дома", gym: "В зале", both: "Дома и в зале" };
 export const primaryGoals = { fitness: "Общая подготовка", strength: "Развитие силы", muscle: "Набор мышечной массы", endurance: "Выносливость", weight: "Контроль массы тела" };
 export const trainingTypes = { strength: "Силовые", functional: "Функциональные", cardio: "Кардио", stretching: "Растяжка", hiit: "ХИИТ" };
-export const measurementTypes = { reps: "Повторения", weight_reps: "Вес и повторения", duration: "Время", distance_duration: "Время и дистанция" };
+export const measurementTypes = { reps: "Повторения", weight_reps: "Вес и повторения", reps_optional_weight: "Повторения с весом по выбору", duration: "Время", distance_duration: "Время и дистанция" };
 export const profileDefaults = {
   experienceLevel: "beginner", trainingLocation: "home", preferredSessionsPerWeek: 3,
   preferredDurationMinutes: 45, primaryGoal: "fitness", trainingTypes: [], heightCm: ""
@@ -37,35 +38,44 @@ export function ProfileLimits({ value, change, onboarding = false }) {
 }
 
 export const measures = {
-  reps: { plan: "plannedReps", label: "Повторения", min: 1, max: 999, step: 1, required: true },
-  weight: { plan: "plannedWeight", label: "Вес, кг", min: 0, max: 9999, step: 0.01, preset: "" },
-  durationSeconds: { plan: "plannedDurationSeconds", label: "Время, с", min: 1, max: 86400, step: 1, preset: 30, required: true },
-  distanceMeters: { plan: "plannedDistanceMeters", label: "Дистанция, м", min: 0.01, max: 999999, step: 0.01, preset: "" }
+  reps: { label: "Повторения", column: "Повт.", min: 1, max: 999, step: 1, required: true },
+  weight: { label: "Вес, кг", min: 0, max: 9999, step: 0.01 },
+  durationSeconds: { label: "Время, с", min: 1, max: 86400, step: 1, preset: 30, required: true },
+  distanceMeters: { label: "Дистанция, м", column: "Дист., м", min: 0.01, max: 999999, step: 0.01 },
+  restSeconds: { label: "Отдых, с", min: 0, max: 3600, step: 1, preset: 45 }
 };
 
 const measureKeys = {
-  reps: ["reps"], weight_reps: ["reps", "weight"], duration: ["durationSeconds"],
+  reps: ["reps"], weight_reps: ["weight", "reps"], reps_optional_weight: ["weight", "reps"], duration: ["durationSeconds"],
   distance_duration: ["durationSeconds", "distanceMeters"]
 };
 
 export const exerciseMeasures = (type) => measureKeys[type] ?? [];
-export const plannedRepsAt = (row, index) => row.plannedRepsBySet?.[index] ?? row.plannedReps;
 
-export function ExerciseNumbers({ type, values, change, planned = false, omitReps = false }) {
-  return exerciseMeasures(type).filter((key) => !omitReps || key !== "reps").map((key) => {
-    const { plan, label, min, max, step, required } = measures[key];
-    const field = planned ? plan : key;
-    return <Field key={key} type="number" {...{ label, min, max, step, required }}
-      value={values[field] ?? ""} onChange={(event) => change(field, event.target.value)} />;
+export function plannedSetAt(row, index) {
+  return row.plannedSetDetails?.[index] ?? {
+    reps: row.plannedRepsBySet?.[index] ?? row.plannedReps,
+    weight: row.plannedWeight,
+    durationSeconds: row.plannedDurationSeconds,
+    distanceMeters: row.plannedDistanceMeters,
+    restSeconds: row.restSeconds
+  };
+}
+
+export function ExerciseNumbers({ keys, values, change, hideLabels = false }) {
+  return keys.map((key) => {
+    const { label, min, max, step, required } = measures[key];
+    return <Field key={key} type="number" {...{ label, min, max, step, required }} hideLabel={hideLabels}
+      value={values[key] ?? ""} onChange={(event) => change(key, event.target.value)} />;
   });
 }
 
 export function PlannedExerciseNumbers({ row }) {
-  const reps = row.plannedRepsBySet ?? [];
+  const sets = Array.from({ length: row.plannedSets }, (_, index) => plannedSetAt(row, index));
   return exerciseMeasures(row.exercise.measurementType).map((key) => {
-    const { plan, label } = measures[key];
-    const value = key === "reps" && reps.some((count) => count !== reps[0]) ? reps.join(" / ") : row[plan];
-    return value == null ? null : <span key={key}> · {label} {value}</span>;
+    const values = sets.map((set) => set[key] == null ? "—" : formatNumber(set[key]));
+    if (!values.some((value) => value !== "—")) return null;
+    return <span key={key}> · {measures[key].label} {new Set(values).size === 1 ? values[0] : values.join(" / ")}</span>;
   });
 }
 

@@ -22,6 +22,7 @@ function dates(timeZone) {
 
 const recordFields = {
   reps: { field: "reps", unit: "повт." },
+  reps_optional_weight: { field: "reps", unit: "повт." },
   weight_reps: { field: "weight", unit: "кг" },
   duration: { field: "durationSeconds", unit: "с" },
   distance_duration: { field: "distanceMeters", unit: "м" }
@@ -222,6 +223,8 @@ export async function getDashboard(userId, { timeZone }) {
   return {
     next: current ?? scheduled, streak, weeklyTarget: profile?.preferredSessionsPerWeek ?? 3,
     days: calendar.week.map((day) => counts.get(day) ?? 0),
+    weekDates: calendar.week,
+    today: isoDay(calendar.today),
     activeGoal: goals.find((goal) => ["active", "achieved"].includes(goal.state)) ?? null
   };
 }

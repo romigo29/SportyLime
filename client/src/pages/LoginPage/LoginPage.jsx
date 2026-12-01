@@ -47,7 +47,6 @@ export function LoginPage() {
   return (
     <AuthLayout>
       <h1 className={styles.heading}>Вход в аккаунт</h1>
-      <p className={styles.subtitle}>Войдите, чтобы продолжить тренировки</p>
       <form className={styles.form} onSubmit={submit} noValidate>
         <FormField id="loginEmail" name="email" type="email" icon="email" label="Email" placeholder="name@example.com" autoComplete="email" value={form.email} onChange={change} required />
         <FormField id="loginPassword" name="password" type={showPassword ? "text" : "password"} icon="lock" label="Пароль" placeholder="Введите пароль" autoComplete="current-password" value={form.password} onChange={change} suffix={eyeButton} required />

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { formatMoment, formatNumber, optionalNumber, trainingRequest, useAction, useQuery } from "./api.js";
-import { ExerciseNumbers, exerciseMeasures, ExerciseTechnique, measures, plannedRepsAt } from "./fields.jsx";
+import { ExerciseNumbers, exerciseMeasures, ExerciseTechnique, measures, plannedSetAt } from "./fields.jsx";
 import { Button, Card, Empty, ErrorMessage, Field, Options, PageHeader, QueryState, Status } from "./ui.jsx";
 
 const feelings = { 1: "Очень тяжело", 2: "Тяжело", 3: "Нормально", 4: "Хорошо", 5: "Отлично" };
@@ -21,9 +21,8 @@ function SessionForm({ session }) {
       setResults({ ...results, [exercise.id]: other });
       return;
     }
-    const values = Object.fromEntries(exerciseMeasures(exercise.exercise.measurementType).map((key) => [
-      key, (key === "reps" ? plannedRepsAt(exercise, setNumber - 1) : exercise[measures[key].plan]) ?? ""
-    ]));
+    const planned = plannedSetAt(exercise, setNumber - 1);
+    const values = Object.fromEntries(exerciseMeasures(exercise.exercise.measurementType).map((key) => [key, planned[key] ?? ""]));
     setResults({ ...results, [exercise.id]: { ...current, [setNumber]: values } });
   }
   function change(exerciseId, setNumber, key, value) {
@@ -55,20 +54,23 @@ function SessionForm({ session }) {
   return <form className="sl-form" onSubmit={finish}>
     {session.sessionExercises.map((item) => <Card key={item.id} className="sl-stack">
       <div className="sl-row sl-between"><h2>{item.position}. {item.exercise.name}</h2>
-        <Status>{item.plannedSets} подх.{item.restSeconds ? ` · отдых ${item.restSeconds} с` : ""}</Status></div>
+        <Status>{item.plannedSets} подх.</Status></div>
       <details><summary>Техника выполнения</summary><ExerciseTechnique exercise={item.exercise} /></details>
       {Array.from({ length: item.plannedSets }, (_, index) => {
         const setNumber = index + 1;
         const values = results[item.id]?.[setNumber];
-        const plannedReps = plannedRepsAt(item, index);
+        const keys = exerciseMeasures(item.exercise.measurementType);
+        const planned = plannedSetAt(item, index);
+        const summary = [...keys, "restSeconds"].filter((key) => planned[key] != null)
+          .map((key) => `${measures[key].label} ${formatNumber(planned[key])}`).join(" · ");
         return <fieldset className="sl-fieldset" key={setNumber}><legend>Подход {setNumber}</legend>
           <div className="sl-row sl-between">
             <label className="sl-check"><input type="checkbox" checked={Boolean(values)}
               onChange={(event) => toggle(item, setNumber, event.target.checked)} />Выполнен</label>
-            {plannedReps != null && <span className="sl-muted">План · {plannedReps} повт.</span>}
+            {summary && <span className="sl-muted">План · {summary}</span>}
           </div>
           {values && <div className="sl-fields">
-            <ExerciseNumbers type={item.exercise.measurementType} values={values} change={(key, value) => change(item.id, setNumber, key, value)} />
+            <ExerciseNumbers keys={keys} values={values} change={(key, value) => change(item.id, setNumber, key, value)} />
           </div>}
         </fieldset>;
       })}

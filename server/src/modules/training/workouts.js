@@ -42,6 +42,7 @@ export function measurementMatches(type, values) {
   const allowed = {
     reps: ["reps"],
     weight_reps: ["reps", "weight"],
+    reps_optional_weight: ["reps", "weight"],
     duration: ["durationSeconds"],
     distance_duration: ["durationSeconds", "distanceMeters"]
   }[type];
@@ -50,11 +51,19 @@ export function measurementMatches(type, values) {
 }
 
 function exercisePlan(exercises) {
-  return exercises.map((exercise, index) => ({
-    ...exercise,
-    position: index + 1,
-    plannedReps: exercise.plannedRepsBySet?.[0] ?? exercise.plannedReps
-  }));
+  return exercises.map(({ sets, ...exercise }, index) => {
+    const position = index + 1;
+    if (!sets) return { ...exercise, position, plannedReps: exercise.plannedRepsBySet?.[0] ?? exercise.plannedReps };
+
+    // Keep the first set available to clients that use the original scalar fields.
+    const first = sets[0];
+    return {
+      exerciseId: exercise.exerciseId, position, plannedSets: sets.length, plannedSetDetails: sets,
+      plannedReps: first.reps, plannedWeight: first.weight, plannedDurationSeconds: first.durationSeconds,
+      plannedDistanceMeters: first.distanceMeters, restSeconds: first.restSeconds,
+      plannedRepsBySet: sets.every(({ reps }) => reps !== null) ? sets.map(({ reps }) => reps) : []
+    };
+  });
 }
 
 export function listWorkouts(userId) {
@@ -74,11 +83,13 @@ export async function saveWorkout(userId, input, id) {
       if (!exercise || (exercise.status !== "active" && !wasIncluded)) {
         throw httpError(400, `Упражнение №${index + 1} недоступно`);
       }
-      if (!measurementMatches(exercise.measurementType, {
+      const sets = row.plannedSetDetails ?? [{
         reps: row.plannedReps, weight: row.plannedWeight,
         durationSeconds: row.plannedDurationSeconds, distanceMeters: row.plannedDistanceMeters
-      })) {
-        throw httpError(400, `Проверьте плановую нагрузку для упражнения «${exercise.name}»`);
+      }];
+      const invalidSet = sets.findIndex((set) => !measurementMatches(exercise.measurementType, set));
+      if (invalidSet !== -1) {
+        throw httpError(400, `Проверьте нагрузку в подходе ${invalidSet + 1} упражнения «${exercise.name}»`);
       }
     }
     if (!id) return db.workout.create({ data: { userId, ...details, workoutExercises: { create } }, include: workoutInclude });
@@ -132,7 +143,10 @@ export function startSession(userId, id) {
     if (!item.workout.workoutExercises.length) throw httpError(409, "Добавьте упражнения в программу");
 
     // Snapshot the planned sets before a later edit can change this session.
-    const create = item.workout.workoutExercises.map(({ id, workoutId, exercise, ...planned }) => planned);
+    const create = item.workout.workoutExercises.map(({ id, workoutId, exercise, plannedSetDetails, ...planned }) => ({
+      ...planned,
+      ...(plannedSetDetails && { plannedSetDetails })
+    }));
     return db.workoutSession.create({
       data: { scheduledWorkoutId: id, workoutTitle: item.workout.title, startedAt: new Date(), sessionExercises: { create } },
       include: sessionInclude

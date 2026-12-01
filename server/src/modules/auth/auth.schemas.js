@@ -22,7 +22,7 @@ export const registerSchema = z.object({
 
 export const loginSchema = z.object({
   email,
-  password: z.string().min(1, "Введите пароль").max(72, "Пароль слишком длинный")
+  password: z.string().min(1, "Введите пароль").max(256, "Пароль слишком длинный")
 });
 
 export const profileSetupSchema = z.object({

@@ -54,7 +54,6 @@ export function RegisterPage() {
   return (
     <AuthLayout>
       <h1 className={styles.heading}>Регистрация</h1>
-      <p className={styles.subtitle}>Создайте аккаунт, чтобы начать тренировки</p>
       <form className={styles.form} onSubmit={submit} noValidate>
         <FormField id="firstName" name="firstName" icon="user" label="Имя" placeholder="Алексей" autoComplete="given-name" value={form.firstName} onChange={change} required />
         <FormField id="registerEmail" name="email" type="email" icon="email" label="Email" placeholder="name@example.com" autoComplete="email" value={form.email} onChange={change} required />

@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { BrandLogo } from "../../components/BrandLogo/BrandLogo.jsx";
 import { useAuth } from "../../features/auth/AuthContext.jsx";
-import { formatMoment, formatNumber, localDate, useQuery, zoneQuery } from "../../features/training/api.js";
-import { BarChart, Button, Card, PageHeader, ProgressBar, QueryState, Status } from "../../features/training/ui.jsx";
+import { formatDate, formatMoment, formatNumber, localDate, useQuery, zoneQuery } from "../../features/training/api.js";
+import { Button, Card, PageHeader, ProgressBar, QueryState, Status } from "../../features/training/ui.jsx";
 import styles from "./DashboardPage.module.css";
 
 const iconPaths = {
@@ -100,6 +100,22 @@ const shortcuts = [
   ["calendar", "Открыть календарь", "calendar"], ["progress", "Посмотреть прогресс", "progress"]
 ];
 
+function TrainingWeek({ dates, counts, today }) {
+  return <ol className={styles.week} aria-label="Дни недели">
+    {dates.map((date, index) => {
+      const count = counts[index];
+      const dayLabel = `${formatDate(date, { weekday: "long", day: "numeric", month: "long" })}, тренировок: ${count}`;
+      return <li key={date}>
+        <Link to={`/dashboard/calendar?date=${date}`} className={styles.weekDay} aria-label={dayLabel}
+          title={dayLabel} aria-current={date === today ? "date" : undefined} data-completed={count > 0}>
+          <span>{week[index]}</span>
+          <strong>{Number(date.slice(-2))}</strong>
+        </Link>
+      </li>;
+    })}
+  </ol>;
+}
+
 export function DashboardPage() {
   const { user } = useAuth();
   const query = useQuery(`/dashboard?${zoneQuery}`);
@@ -108,7 +124,7 @@ export function DashboardPage() {
   const count = data?.days.reduce((sum, day) => sum + day, 0);
   const goal = data?.activeGoal;
   return <div className="sl-stack">
-    <PageHeader title={`Добро пожаловать, ${user.firstName}!`} description="Продолжайте тренироваться и достигать своих целей!" />
+    <PageHeader title={`Добро пожаловать, ${user.firstName}!`} />
     <QueryState query={query} />
     {data && <>
       <div className={styles.summary}>
@@ -125,29 +141,28 @@ export function DashboardPage() {
           </> : <><p className="sl-muted">В календаре пока нет занятий.</p><div><Button to="/dashboard/calendar">Запланировать</Button></div></>}
         </Card>
         <Card className="sl-stack sl-compact">
-          <h2 className={styles.orange}><Icon name="calendar" /> Тренировок за неделю</h2>
+          <h2 className={styles.orange}><Icon name="calendar" /> Выполнено за неделю</h2>
           <strong className="sl-metric">{count} из {data.weeklyTarget}</strong>
           <ProgressBar value={Math.floor(count / data.weeklyTarget * 100)} label="Тренировок за неделю" orange />
         </Card>
         <Card className="sl-warm sl-stack sl-compact">
           <h2 className={styles.orange}><Icon name="flame" /> Серия тренировок</h2>
           <strong className="sl-metric">{data.streak} {dayNames[daysPlural.select(data.streak)]}</strong>
-          <p className="sl-muted">Дни с тренировками подряд</p>
         </Card>
       </div>
       <div className={styles.details}>
         <Card className="sl-stack">
-          <div className="sl-row sl-between"><h2 className={styles.green}><Icon name="goal" /> Активная цель</h2><NavLink to="/dashboard/goals">Все цели →</NavLink></div>
+          <div className="sl-row sl-between"><h2 className={styles.green}><Icon name="goal" /> Активная цель</h2><NavLink className={styles.goalLink} to="/dashboard/goals">Все цели →</NavLink></div>
           {goal ? <>
             <h3>{goal.title}</h3>
             <ProgressBar value={goal.percent} label={goal.title} />
             <div className="sl-row sl-between"><Status>{goal.state === "achieved" ? "Достигнута" : "В работе"}</Status>
               <span>{formatNumber(goal.actual)} из {formatNumber(goal.targetValue)} {goal.unit}</span></div>
-          </> : <><p className="sl-muted">Задайте ориентир для тренировок.</p><div><Button to="/dashboard/goals?new=1" variant="secondary">Поставить цель</Button></div></>}
+          </> : <div><Button to="/dashboard/goals?new=1" variant="secondary">Поставить цель</Button></div>}
         </Card>
         <Card className="sl-stack sl-compact">
           <h2>Тренировки за неделю</h2>
-          <BarChart wholeNumbers unit="трен." points={week.map((label, index) => ({ label, value: data.days[index] }))} />
+          <TrainingWeek dates={data.weekDates} counts={data.days} today={data.today} />
         </Card>
       </div>
     </>}

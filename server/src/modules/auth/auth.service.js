@@ -3,6 +3,13 @@ import { prisma } from "../../lib/prisma.js";
 import { httpError } from "../../lib/http.js";
 import { createAccessToken, createOnboardingToken } from "./auth.tokens.js";
 
+async function matchesPassword(input, hash) {
+  // Check the original first to preserve passwords saved with intentional whitespace.
+  if (input.length <= 72 && await bcrypt.compare(input, hash)) return true;
+  const cleaned = input.replace(/^[\s\u200B\u200E\u200F\u2060]+|[\s\u200B\u200E\u200F\u2060]+$/gu, "");
+  return cleaned !== input && cleaned.length > 0 && cleaned.length <= 72 && bcrypt.compare(cleaned, hash);
+}
+
 export const publicUserSelect = {
   id: true,
   email: true,
@@ -85,7 +92,7 @@ export async function loginUser(input) {
   });
 
   const passwordMatches = user
-    ? await bcrypt.compare(input.password, user.passwordHash)
+    ? await matchesPassword(input.password, user.passwordHash)
     : false;
 
   if (!user || !passwordMatches) {

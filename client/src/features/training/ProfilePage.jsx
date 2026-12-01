@@ -48,7 +48,7 @@ function ProfileForm({ data }) {
 export function ProfilePage() {
   const query = useQuery("/profile");
   return <div className="sl-stack">
-    <PageHeader title="Профиль" description="Личные данные и условия для подбора тренировок" />
+    <PageHeader title="Профиль" />
     <QueryState query={query} />
     {query.data && <ProfileForm data={query.data} />}
   </div>;

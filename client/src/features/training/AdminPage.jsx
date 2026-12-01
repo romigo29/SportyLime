@@ -118,7 +118,7 @@ export function AdminPage() {
     query.reload();
   }
   return <div className="sl-stack">
-    <PageHeader title="Управление приложением" description="Пользователи, каталог упражнений и статистика" />
+    <PageHeader title="Управление приложением" />
     <QueryState query={query} />
     {data && <>
       <div className="sl-grid">

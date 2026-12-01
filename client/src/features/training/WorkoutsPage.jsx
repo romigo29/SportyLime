@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { optionalNumber, trainingRequest, useAction, useQuery } from "./api.js";
-import { ExerciseNumbers, exerciseMeasures, measures, PlannedExerciseNumbers, plannedRepsAt } from "./fields.jsx";
+import { ExerciseNumbers, exerciseMeasures, measures, PlannedExerciseNumbers, plannedSetAt } from "./fields.jsx";
 import { Button, Card, Empty, ErrorMessage, Field, PageHeader, QueryState, Status } from "./ui.jsx";
 
 export function WorkoutsPage() {
@@ -10,14 +10,15 @@ export function WorkoutsPage() {
   const action = useAction();
   const navigate = useNavigate();
   return <div className="sl-stack">
-    <PageHeader title="Тренировки" description="Составляйте свои программы или выбирайте готовые" />
+    <PageHeader title="Тренировки" />
     <div><Button to="/dashboard/workouts/new">Создать тренировку</Button></div>
     <QueryState query={workouts} />
     {workouts.data && (workouts.data.length ? <div className="sl-grid">{workouts.data.map((item) => (
       <Card className="sl-stack sl-compact" key={item.id}>
         <div className="sl-row sl-between"><h2>{item.title}</h2><Status>{item.workoutExercises.length} упр.</Status></div>
-        {item.description && <p className="sl-muted">{item.description}</p>}
-        <details><summary>Состав тренировки</summary><ol>{item.workoutExercises.map((row) => (
+        <details><summary>Состав тренировки</summary>
+          {item.description && <p className="sl-muted">{item.description}</p>}
+          <ol>{item.workoutExercises.map((row) => (
           <li key={row.id}>{row.exercise.name} · {row.plannedSets} подх.<PlannedExerciseNumbers row={row} /></li>
         ))}</ol></details>
         <div className="sl-row"><Button variant="secondary" to={`/dashboard/workouts/${item.id}/edit`}>Редактировать</Button>
@@ -31,7 +32,7 @@ export function WorkoutsPage() {
         <div className="sl-row sl-between"><h3>{item.title}</h3><Status>≈ {item.minutes} мин</Status></div>
         <p>{item.description}</p>
         <p className="sl-muted">{item.exercises.map(({ name }) => name).join(" · ")}</p>
-        <details open><summary>Почему эта программа</summary><ul>{item.reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul></details>
+        <details><summary>Почему эта программа</summary><ul>{item.reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul></details>
         <div><Button disabled={action.busy} onClick={() => action.run(async () => {
           const copy = await trainingRequest(`/recommendations/${item.key}`, { method: "POST" });
           navigate(`/dashboard/workouts/${copy.id}/edit`);
@@ -42,27 +43,43 @@ export function WorkoutsPage() {
 }
 
 let rowSequence = 0;
-const planKeys = Object.keys(measures).filter((key) => key !== "reps").map((key) => measures[key].plan);
-const tracksReps = (exercise) => exerciseMeasures(exercise.measurementType).includes("reps");
-const repsSet = (reps = "") => ({ key: ++rowSequence, reps });
+const setKeys = (exercise) => [...exerciseMeasures(exercise.measurementType), "restSeconds"];
+const newSet = (values) => ({ ...values, key: ++rowSequence });
 
 function newRow(exercise) {
-  const values = Object.fromEntries(exerciseMeasures(exercise.measurementType)
-    .filter((key) => key !== "reps").map((key) => [measures[key].plan, measures[key].preset]));
-  const sets = tracksReps(exercise) ? { repetitionSets: [repsSet()] } : { plannedSets: 3 };
-  return {
-    key: ++rowSequence, exerciseId: exercise.id, restSeconds: 45,
-    ...sets, ...values
-  };
+  const values = Object.fromEntries(setKeys(exercise).map((key) => [key, measures[key].preset ?? ""]));
+  return { key: ++rowSequence, exercise, sets: [newSet(values)] };
 }
 
 function editRow(row) {
   return {
-    ...row, key: ++rowSequence,
-    repetitionSets: tracksReps(row.exercise)
-      ? Array.from({ length: row.plannedSets }, (_, index) => repsSet(plannedRepsAt(row, index)))
-      : null
+    exercise: row.exercise, key: ++rowSequence,
+    sets: Array.from({ length: row.plannedSets }, (_, index) => newSet(plannedSetAt(row, index)))
   };
+}
+
+function WorkoutSets({ exercise, sets, update }) {
+  const keys = setKeys(exercise);
+  return <div className="sl-set-rows" style={{ "--set-columns": keys.length }}>
+    <div className="sl-set-row sl-set-header" aria-hidden="true">
+      <span>№</span>
+      {keys.map((key) => <span key={key}>{measures[key].column ?? measures[key].label}</span>)}
+    </div>
+    {sets.map((set, index) => (
+      <div className="sl-set-row sl-set-entry" role="group" aria-label={`Подход ${index + 1}`} key={set.key}>
+        <span className="sl-set-number" aria-hidden="true">{index + 1}</span>
+        <ExerciseNumbers keys={keys} hideLabels values={set} change={(key, value) => update(
+          (items) => items.map((item) => item.key === set.key ? { ...item, [key]: value } : item)
+        )} />
+        {sets.length > 1 && <Button variant="quiet" aria-label={`Удалить подход ${index + 1}`}
+          onClick={() => update((items) => items.filter((item) => item.key !== set.key))}>×</Button>}
+      </div>
+    ))}
+    <div><Button variant="secondary" disabled={sets.length >= 20} onClick={() => {
+      const next = newSet(sets.at(-1));
+      update((items) => [...items, next]);
+    }}>+ Добавить подход</Button></div>
+  </div>;
 }
 
 function WorkoutForm({ catalog, workout, initialExercise }) {
@@ -73,14 +90,8 @@ function WorkoutForm({ catalog, workout, initialExercise }) {
   const [rows, setRows] = useState(() => workout ? workout.workoutExercises.map(editRow) :
     initialExercise ? [newRow(initialExercise)] : []);
   const [selected, setSelected] = useState("");
-  function updateRow(index, update) {
-    setRows((current) => current.map((row, position) => index === position ? update(row) : row));
-  }
-  function change(index, key, value) {
-    updateRow(index, (row) => ({ ...row, [key]: value }));
-  }
-  function updateSets(index, update) {
-    updateRow(index, (row) => ({ ...row, repetitionSets: update(row.repetitionSets) }));
+  function updateSets(rowKey, update) {
+    setRows((current) => current.map((row) => row.key === rowKey ? { ...row, sets: update(row.sets) } : row));
   }
   function move(index, offset) {
     setRows((current) => {
@@ -92,10 +103,9 @@ function WorkoutForm({ catalog, workout, initialExercise }) {
   function submit(event) {
     event.preventDefault();
     action.run(async () => {
-      const exercises = rows.map(({ exerciseId, plannedSets, restSeconds, repetitionSets, ...plan }) => ({
-        exerciseId, plannedSets: repetitionSets?.length ?? Number(plannedSets), restSeconds: optionalNumber(restSeconds),
-        plannedRepsBySet: repetitionSets?.map(({ reps }) => Number(reps)),
-        ...Object.fromEntries(planKeys.map((key) => [key, optionalNumber(plan[key])]))
+      const exercises = rows.map(({ exercise, sets }) => ({
+        exerciseId: exercise.id,
+        sets: sets.map((set) => Object.fromEntries(setKeys(exercise).map((key) => [key, optionalNumber(set[key])])))
       }));
       await trainingRequest(workout ? `/workouts/${workout.id}` : "/workouts", {
         method: workout ? "PUT" : "POST", body: { title, description, exercises }
@@ -108,39 +118,18 @@ function WorkoutForm({ catalog, workout, initialExercise }) {
       <Field label="Название" required maxLength={150} value={title} onChange={(event) => setTitle(event.target.value)} />
       <Field label="Описание"><textarea maxLength={2000} value={description} onChange={(event) => setDescription(event.target.value)} /></Field>
     </Card>
-    {rows.map((row, index) => {
-      const exercise = catalog.find((item) => item.id === row.exerciseId) ?? row.exercise;
-      return <Card key={row.key} className="sl-stack sl-compact">
+    {rows.map(({ key, exercise, sets }, index) => (
+      <Card key={key} className="sl-stack">
         <div className="sl-row sl-between"><h3>{index + 1}. {exercise.name}</h3>
           <div className="sl-row">
             <Button variant="quiet" aria-label={`Переместить ${exercise.name} вверх`} disabled={!index} onClick={() => move(index, -1)}>↑</Button>
             <Button variant="quiet" aria-label={`Переместить ${exercise.name} вниз`} disabled={index === rows.length - 1} onClick={() => move(index, 1)}>↓</Button>
-            <Button variant="danger" onClick={() => setRows((current) => current.filter((item) => item.key !== row.key))}>Убрать</Button>
+            <Button variant="danger" onClick={() => setRows((current) => current.filter((item) => item.key !== key))}>Убрать</Button>
           </div>
         </div>
-        <div className="sl-fields">
-          {!row.repetitionSets && <Field label="Подходы" type="number" min="1" max="20" required value={row.plannedSets} onChange={(event) => change(index, "plannedSets", event.target.value)} />}
-          <ExerciseNumbers planned omitReps type={exercise.measurementType} values={row} change={(key, value) => change(index, key, value)} />
-          <Field label="Отдых, с" type="number" min="0" max="3600" value={row.restSeconds ?? ""} onChange={(event) => change(index, "restSeconds", event.target.value)} />
-        </div>
-        {row.repetitionSets && <>
-          {row.repetitionSets.map((set, setIndex) => (
-            <fieldset className="sl-fieldset sl-planned-set" key={set.key}>
-              <legend>Подход {setIndex + 1}</legend>
-              <ExerciseNumbers type="reps" values={set} change={(_key, reps) => updateSets(index,
-                (sets) => sets.map((item) => item.key === set.key ? { ...item, reps } : item)
-              )} />
-              {row.repetitionSets.length > 1 && <Button variant="danger" aria-label={`Удалить подход ${setIndex + 1}`}
-                onClick={() => updateSets(index, (sets) => sets.filter((item) => item.key !== set.key))}>Удалить</Button>}
-            </fieldset>
-          ))}
-          <div><Button variant="secondary" disabled={row.repetitionSets.length >= 20} onClick={() => {
-            const set = repsSet();
-            updateSets(index, (sets) => [...sets, set]);
-          }}>Добавить подход</Button></div>
-        </>}
-      </Card>;
-    })}
+        <WorkoutSets exercise={exercise} sets={sets} update={(operation) => updateSets(key, operation)} />
+      </Card>
+    ))}
     <Card className="sl-stack sl-compact">
       <Field label="Упражнение из каталога"><select value={selected} onChange={(event) => setSelected(event.target.value)}>
         <option value="">Выберите упражнение</option>
