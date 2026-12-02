@@ -13,7 +13,8 @@ export const ownedSchedule = (userId) => ({ workout: { userId } });
 
 export function listSchedule(userId, period) {
   return prisma.scheduledWorkout.findMany({
-    where: { ...ownedSchedule(userId), scheduledAt: { gte: period.from, lt: period.to } },
+    where: { ...ownedSchedule(userId), scheduledAt: { gte: period.from, lt: period.to },
+      OR: [{ session: null }, { session: { status: { not: "deleted" } } }] },
     include: scheduleInclude,
     orderBy: { scheduledAt: "asc" }
   });

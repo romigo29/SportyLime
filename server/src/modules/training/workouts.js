@@ -7,11 +7,11 @@ const workoutInclude = {
   workoutExercises: { orderBy: { position: "asc" }, include: { exercise: { include: exerciseInclude } } }
 };
 
-export async function recentExerciseSets(userId) {
+export async function recentExerciseSets(userId, { before, exerciseIds } = {}) {
   const recent = await prisma.sessionExercise.findMany({
     where: {
-      session: { status: "completed", endedAt: { not: null }, scheduledWorkout: { workout: { userId } } },
-      exercise: { status: "active" },
+      session: { status: "completed", endedAt: { not: null, lt: before }, scheduledWorkout: { workout: { userId } } },
+      ...(exerciseIds ? { exerciseId: { in: exerciseIds } } : { exercise: { status: "active" } }),
       setResults: { some: {} }
     },
     distinct: ["exerciseId"],
@@ -26,7 +26,7 @@ export async function recentExerciseSets(userId) {
   return recent.map(({ exerciseId, plannedSetDetails, restSeconds, setResults }) => ({
     exerciseId,
     sets: setResults.map(({ setNumber, ...values }) => ({
-      ...values, restSeconds: plannedSetDetails?.[setNumber - 1]?.restSeconds ?? (plannedSetDetails ? null : restSeconds)
+      setNumber, ...values, restSeconds: plannedSetDetails?.[setNumber - 1]?.restSeconds ?? (plannedSetDetails ? null : restSeconds)
     }))
   }));
 }
@@ -101,7 +101,7 @@ export async function saveWorkoutWeek(userId, sessions) {
     if (times.some((time) => time <= Date.now())) throw httpError(400, "Выберите будущее время для всех занятий");
     const occupied = await db.scheduledWorkout.findFirst({
       where: { scheduledAt: { in: sessions.map(({ scheduledAt }) => scheduledAt) }, workout: { userId },
-        cancelledAt: null, OR: [{ session: null }, { session: { status: { not: "cancelled" } } }] },
+        cancelledAt: null, OR: [{ session: null }, { session: { status: { notIn: ["cancelled", "deleted"] } } }] },
       select: { id: true }
     });
     if (occupied) throw httpError(409, "В календаре уже есть занятие на выбранное время");

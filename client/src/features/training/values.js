@@ -29,4 +29,8 @@ export const formatDate = (value, options = { dateStyle: "medium" }) => new Intl
   .format(new Date(value.length === 10 ? `${value}T12:00` : value));
 export const formatMoment = (value) => formatDate(value, { dateStyle: "medium", timeStyle: "short" });
 export const formatNumber = (value) => new Intl.NumberFormat("ru", { maximumFractionDigits: 2 }).format(value);
+export const formatDuration = (seconds) => [
+  seconds >= 60 ? `${Math.floor(seconds / 60)} мин` : "",
+  seconds % 60 || seconds < 60 ? `${seconds % 60} с` : ""
+].filter(Boolean).join(" ");
 export const optionalNumber = (value) => value === "" || value == null ? null : Number(value);

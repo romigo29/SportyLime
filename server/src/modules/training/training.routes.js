@@ -8,10 +8,11 @@ import { getProfile, saveProfile } from "./profile.js";
 import { adoptRecommendation, recommendations } from "./recommendations.js";
 import { archiveGoal, getDashboard, getGoals, getProgress, history, saveGoal, saveMeasurement } from "./progress.js";
 import { changeSchedule, createSchedule, listSchedule } from "./schedule.js";
-import { cancelSession, finishSession, getSession, startSession } from "./sessions.js";
+import { decideMuscleLoad, getWeeklyMuscleLoad } from "./muscle-load.js";
+import { cancelSession, changeSessionExercise, deleteCompletedSession, finishSession, getSession, sessionMuscleLoad, startSession } from "./sessions.js";
 import { listWorkouts, recentExerciseSets, saveWorkout, saveWorkoutWeek } from "./workouts.js";
 import {
-  goalSchema, periodSchema, profileSchema, progressSchema, rescheduleSchema, scheduleSchema, sessionSchema, weekPlanSchema, workoutSchema
+  goalSchema, loadDecisionSchema, loadWeekSchema, periodSchema, profileSchema, progressSchema, rescheduleSchema, scheduleSchema, sessionExerciseChangeSchema, sessionSchema, weekPlanSchema, workoutSchema
 } from "./training.schemas.js";
 
 export const trainingRouter = Router();
@@ -43,10 +44,23 @@ trainingRouter.patch("/schedule/:id", endpoint((req) => changeSchedule(req.userI
 trainingRouter.delete("/schedule/:id", endpoint((req) => changeSchedule(req.userId, paramId(req), { cancelledAt: new Date() })));
 trainingRouter.post("/schedule/:id/start", endpoint((req) => startSession(req.userId, paramId(req))));
 
-trainingRouter.get("/sessions/:id", endpoint((req) => getSession(req.userId, paramId(req))));
+async function sessionForDisplay(userId, session) {
+  if (session.status === "completed") return { ...session, muscleLoad: sessionMuscleLoad(session) };
+  if (session.status !== "in_progress") return session;
+  const previousSets = await recentExerciseSets(userId, {
+    before: session.startedAt, exerciseIds: session.sessionExercises.map(({ exerciseId }) => exerciseId)
+  });
+  return { ...session, previousSets };
+}
+trainingRouter.get("/sessions/:id", endpoint(async (req) => sessionForDisplay(req.userId, await getSession(req.userId, paramId(req)))));
+trainingRouter.delete("/sessions/:id", endpoint((req) => deleteCompletedSession(req.userId, paramId(req))));
+trainingRouter.patch("/sessions/:id/exercises/:exerciseId", endpoint(async (req) => sessionForDisplay(req.userId,
+  await changeSessionExercise(req.userId, paramId(req), entityId(req.params.exerciseId), body(sessionExerciseChangeSchema, req)))));
 trainingRouter.post("/sessions/:id/finish", endpoint((req) => finishSession(req.userId, paramId(req), body(sessionSchema, req))));
 trainingRouter.post("/sessions/:id/cancel", endpoint((req) => cancelSession(req.userId, paramId(req))));
 trainingRouter.get("/history", endpoint((req) => history(req.userId, period(req))));
+trainingRouter.get("/muscle-load/week", endpoint((req) => getWeeklyMuscleLoad(req.userId, validate(loadWeekSchema, req.query))));
+trainingRouter.post("/muscle-load/decision", endpoint((req) => decideMuscleLoad(req.userId, body(loadDecisionSchema, req))));
 
 trainingRouter.get("/goals", endpoint((req) => getGoals(req.userId, period(req))));
 trainingRouter.post("/goals", endpoint((req) => saveGoal(req.userId, body(goalSchema, req)), 201));

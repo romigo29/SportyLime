@@ -80,6 +80,15 @@ export const sessionSchema = z.object({
   })).min(1).max(30)
 });
 
+const expectedSessionExercise = z.object({ exerciseId: id, plannedSets: integer(maxSets) });
+export const sessionExerciseChangeSchema = z.discriminatedUnion("operation", [
+  expectedSessionExercise.extend({ operation: z.literal("replace"), replacementId: id,
+    equipmentKeys: z.array(z.string().trim().min(1).max(40)).max(50).default([]) }),
+  expectedSessionExercise.extend({ operation: z.literal("remove") }),
+  expectedSessionExercise.extend({ operation: z.literal("addSet") }),
+  expectedSessionExercise.extend({ operation: z.literal("removeSet"), setNumber: integer(maxSets) })
+]);
+
 export const goalSchema = z.object({
   title: text(150).min(1, "Введите название цели"),
   goalType: z.enum(["weekly", "metric", "exercise"]),
@@ -110,6 +119,12 @@ export const periodSchema = z.object({
   to: dateTime.optional(),
   timeZone: z.string().max(80).default("UTC")
 }).refine(({ from, to }) => !from || !to || from < to, "Дата окончания должна быть позже даты начала");
+
+export const loadWeekSchema = z.object({ from: dateTime, to: dateTime, timeZone: z.string().max(80) });
+export const loadDecisionSchema = loadWeekSchema.extend({
+  groupId: id, scheduleId: id, rowId: id, beforeSets: integer(maxSets),
+  direction: z.enum(["increase", "decrease"]), decision: z.enum(["accepted", "rejected"])
+});
 
 export const workoutTemplateSchema = workoutSchema.extend({
   level: profileSetupSchema.shape.experienceLevel,

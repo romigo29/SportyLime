@@ -1,0 +1,72 @@
+import { useState } from "react";
+import { useQuery } from "./api.js";
+import { EquipmentRecognition } from "./EquipmentRecognition.jsx";
+import { ExercisePreview } from "./ExercisePreview.jsx";
+import { Button, Card, QueryState } from "./ui.jsx";
+
+export function SessionExerciseMenu({ name, disabled, canRemove, canAddSet, canRemoveSet, onReplace, onRemove, onAddSet, onRemoveSet }) {
+  const [open, setOpen] = useState(false);
+  function choose(action) {
+    setOpen(false);
+    action();
+  }
+  return <div className="sl-session-menu" onBlur={(event) => {
+    if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+  }} onKeyDown={(event) => {
+    if (event.key === "Escape") {
+      setOpen(false);
+      event.currentTarget.querySelector("button")?.focus();
+    }
+  }}>
+    <Button variant="quiet" disabled={disabled}
+      aria-label={`Действия: ${name}`} aria-expanded={open} onClick={() => setOpen(!open)}>⋮</Button>
+    {open && <div className="sl-session-menu-options">
+      <Button variant="quiet" onClick={() => choose(onReplace)}>Заменить упражнение</Button>
+      <Button variant="quiet" disabled={!canAddSet} onClick={() => choose(onAddSet)}>Добавить подход</Button>
+      <Button variant="quiet" disabled={!canRemoveSet} onClick={() => choose(onRemoveSet)}>Удалить подход</Button>
+      <Button variant="quiet" disabled={!canRemove} onClick={() => choose(onRemove)}>Убрать упражнение</Button>
+    </div>}
+  </div>;
+}
+
+export function SessionExerciseReplacement({ exercise, busy, onClose, onReplace }) {
+  const catalog = useQuery("/catalog");
+  const [available, setAvailable] = useState([]);
+  const [recognizing, setRecognizing] = useState(false);
+  const muscles = new Set(exercise.muscleGroups.map(({ muscleGroupId }) => muscleGroupId));
+  const equipmentNames = new Map(catalog.data?.equipment.map(({ key, name }) => [key, name]));
+  const matches = (item) => item.muscleGroups.filter(({ muscleGroupId }) => muscles.has(muscleGroupId));
+  const candidates = (catalog.data?.exercises ?? []).filter((item) =>
+    item.id !== exercise.id && matches(item).length && (item.equipmentKeys ?? []).every((key) => available.includes(key)))
+    .sort((a, b) => matches(b).length - matches(a).length ||
+      Number(b.measurementType === exercise.measurementType) - Number(a.measurementType === exercise.measurementType));
+
+  return <Card className="sl-stack sl-compact sl-tint">
+    <div className="sl-row sl-between">
+      <h3>Замена: {exercise.name}</h3>
+      <Button variant="quiet" onClick={onClose} disabled={busy}>Закрыть замену</Button>
+    </div>
+    <QueryState query={catalog} />
+    {catalog.data && <>
+      <fieldset className="sl-fieldset"><legend>Доступное оборудование</legend>
+        <div className="sl-row">{catalog.data.equipment.map(({ key, name }) =>
+          <label key={key} className="sl-check"><input type="checkbox" checked={available.includes(key)} disabled={busy}
+            onChange={(event) => setAvailable((current) => event.target.checked ? [...current, key] : current.filter((value) => value !== key))} />{name}</label>
+        )}</div>
+      </fieldset>
+      {recognizing ? <EquipmentRecognition onClose={() => setRecognizing(false)} onConfirm={(key) => {
+        setAvailable((current) => [...new Set([...current, key])]);
+        setRecognizing(false);
+      }} /> : <div><Button variant="secondary" disabled={busy} onClick={() => setRecognizing(true)}>Распознать по фото</Button></div>}
+      {candidates.length ? <ul className="sl-exercise-tiles">{candidates.map((item) => <li key={item.id}>
+        <ExercisePreview exercise={item} />
+        <strong>{item.name}</strong>
+        <span className="sl-muted">{matches(item).map(({ muscleGroup }) => muscleGroup.name).join(", ")}</span>
+        <span className="sl-muted">{item.equipmentKeys?.length ?
+          item.equipmentKeys.map((key) => equipmentNames.get(key) ?? key).join(", ") : "Без оборудования"}</span>
+        <Button variant="secondary" disabled={busy} aria-label={`Заменить на: ${item.name}`}
+          onClick={() => onReplace(item.id, available)}>Выбрать</Button>
+      </li>)}</ul> : <p className="sl-muted">Среди доступного оборудования подходящих упражнений нет.</p>}
+    </>}
+  </Card>;
+}

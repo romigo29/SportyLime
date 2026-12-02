@@ -1,13 +1,13 @@
 import { prisma } from "../../lib/prisma.js";
 import { httpError } from "../../lib/http.js";
 import { ownedSchedule, scheduleInclude } from "./schedule.js";
-import { listCompleted } from "./sessions.js";
+import { listCompleted, sessionMuscleLoad } from "./sessions.js";
 
 const dayMs = 86400000;
 const isoDay = (date) => date.toISOString().slice(0, 10);
 const goalInclude = { metricType: true, exercise: { select: { id: true, name: true, measurementType: true } } };
 
-function dates(timeZone) {
+export function dates(timeZone) {
   let formatter;
   try {
     formatter = new Intl.DateTimeFormat("sv-SE", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" });
@@ -45,7 +45,11 @@ function sessionSummary(session) {
 }
 
 export async function history(userId, period) {
-  return (await listCompleted(userId, period)).map(sessionSummary);
+  return (await listCompleted(userId, period)).map((session) => ({
+    ...sessionSummary(session),
+    sets: session.sessionExercises.reduce((total, item) => total + item.setResults.length, 0),
+    muscleLoad: sessionMuscleLoad(session)
+  }));
 }
 
 export async function saveMeasurement(userId, { recordedAt, values }) {

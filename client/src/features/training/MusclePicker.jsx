@@ -17,6 +17,21 @@ const views = [
   } }
 ];
 
+export function MuscleFigures({ regionProps, compact = false }) {
+  return <div className={`${styles.figures} ${compact ? styles.compactFigures : ""}`} aria-hidden="true">
+    {views.map(({ label, regions }) => <figure key={label}>
+      <svg viewBox="0 0 122 229">
+        <ellipse cx="61" cy="23" rx="14" ry="18" className={styles.body} />
+        <path d={body} className={styles.body} />
+        {Object.entries(regions).map(([name, path]) =>
+          <path key={name} d={path} className={styles.region} {...regionProps(name)}><title>{name}</title></path>
+        )}
+      </svg>
+      <figcaption>{label}</figcaption>
+    </figure>)}
+  </div>;
+}
+
 export function MusclePicker({ groups, selected, onChange }) {
   const byName = new Map(groups.map((group) => [group.name, group]));
   function toggle(id) {
@@ -24,20 +39,10 @@ export function MusclePicker({ groups, selected, onChange }) {
   }
   return <fieldset className={styles.picker}>
     <legend>Целевые группы мышц</legend>
-    <div className={styles.figures} aria-hidden="true">
-      {views.map(({ label, regions }) => <figure key={label}>
-        <svg viewBox="0 0 122 229">
-          <ellipse cx="61" cy="23" rx="14" ry="18" className={styles.body} />
-          <path d={body} className={styles.body} />
-          {Object.entries(regions).map(([name, path]) => {
-            const group = byName.get(name);
-            return group && <path key={name} d={path} className={styles.region} data-selected={selected.includes(group.id)}
-              onClick={() => toggle(group.id)}><title>{name}</title></path>;
-          })}
-        </svg>
-        <figcaption>{label}</figcaption>
-      </figure>)}
-    </div>
+    <MuscleFigures regionProps={(name) => {
+      const group = byName.get(name);
+      return group ? { "data-selected": selected.includes(group.id), onClick: () => toggle(group.id) } : {};
+    }} />
     <div className={styles.labels}>
       {groups.map(({ id, name }) => <button key={id} type="button" aria-pressed={selected.includes(id)}
         onClick={() => toggle(id)}>{name}</button>)}

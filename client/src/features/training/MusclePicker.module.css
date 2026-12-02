@@ -4,9 +4,15 @@
 .figures figure { width: min(40%, 9rem); margin: 0; text-align: center; color: var(--color-muted); }
 .figures svg { display: block; width: 100%; }
 .body { fill: #edf2eb; stroke: #8d9d86; }
-.region { fill: #bcceb6; stroke: #fff; stroke-width: 1.5; cursor: pointer; }
-.region:hover { fill: #7bad68; }
+.region { fill: #bcceb6; stroke: #fff; stroke-width: 1.5; }
+.region[data-selected] { cursor: pointer; }
+.region[data-selected]:hover { fill: #7bad68; }
 .region[data-selected="true"] { fill: #357a25; stroke: #163f12; stroke-width: 2; }
+.compactFigures figure { width: min(45%, 6.25rem); font-size: 0.75rem; }
+.region[data-load="0"] { fill: #edf2eb; }
+.region[data-load="1"] { fill: #acd29d; }
+.region[data-load="2"] { fill: #70a95d; }
+.region[data-load="3"] { fill: #357a25; }
 .labels { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.4rem; margin-top: 0.85rem; }
 .labels button { appearance: none; padding: 0.45rem 0.7rem; min-height: 2.5rem; border: 1px solid #afbea8; border-radius: 1rem; background: #fff; color: #23421e; cursor: pointer; }
 .labels button[aria-pressed="true"] { background: #e2f2dc; border-color: #357a25; font-weight: 750; }

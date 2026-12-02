@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { trainingRequest, useAction, useQuery } from "./api.js";
-import { changeDay, dateTimeInput, formatDate, formatMoment, formatNumber, localDate, periodQuery } from "./values.js";
+import { changeDay, dateTimeInput, formatDate, formatDuration, formatMoment, formatNumber, localDate, periodQuery } from "./values.js";
 import { GoalCard } from "./GoalsPage.jsx";
+import { DeleteHistoryWorkout } from "./DeleteHistoryWorkout.jsx";
+import { SessionMuscleLoad } from "./SessionMuscleLoad.jsx";
 import { BarChart, Button, Card, Empty, ErrorMessage, Field, Options, PageHeader, QueryState } from "./ui.jsx";
 
 const metrics = {
@@ -143,15 +145,39 @@ export function ProgressPage() {
 export function HistoryPage() {
   const period = usePeriod();
   const query = useQuery(period.valid ? `/history?${periodQuery(period.from, period.to)}` : null);
+  const [deleted, setDeleted] = useState([]);
+  const days = new Map();
+  for (const item of query.data ?? []) {
+    if (deleted.includes(item.id)) continue;
+    const date = localDate(item.endedAt);
+    if (!days.has(date)) days.set(date, []);
+    days.get(date).push(item);
+  }
   return <div className="sl-stack">
-    <PageHeader title="История" />
+    <PageHeader title="История"><Button variant="secondary" to="/dashboard/history/load">Нагрузка за неделю</Button></PageHeader>
     <PeriodFields period={period} />
     <QueryState query={query} />
-    {query.data && (query.data.length ? query.data.map((item) => <Card key={item.id} className="sl-stack sl-compact">
-      <div className="sl-row sl-between"><h2>{item.title}</h2><span className="sl-muted">{formatMoment(item.endedAt)}</span></div>
-      <p>{item.exercises} упр. · {Math.floor(item.durationSeconds / 60)} мин {item.durationSeconds % 60} с
-        {item.volume > 0 && ` · объём ${formatNumber(item.volume)} кг`}</p>
-      <div><Button variant="secondary" to={`/dashboard/history/${item.id}`}>Посмотреть результат</Button></div>
-    </Card>) : <Empty title="За этот период нет завершённых тренировок"><Button variant="secondary" to="/dashboard/calendar">Открыть календарь</Button></Empty>)}
+    {query.data && (days.size ? [...days].map(([date, items]) => <section key={date} className="sl-stack sl-compact">
+      <h2 className="sl-history-date"><time dateTime={date}>{formatDate(date, {
+        weekday: "long", day: "numeric", month: "long", year: "numeric"
+      })}</time></h2>
+      {items.map((item) => <Card key={item.id} className="sl-history-card">
+        <div className="sl-stack sl-compact">
+          <div className="sl-row"><h3>{item.title}</h3>
+            <time className="sl-history-time" dateTime={item.endedAt}>{formatDate(item.endedAt, { timeStyle: "short" })}</time>
+          </div>
+          <p className="sl-muted">{item.exercises} упр. · {item.sets} подх. · {formatDuration(item.durationSeconds)}
+            {item.volume > 0 && ` · объём ${formatNumber(item.volume)} кг`}</p>
+        </div>
+        {item.muscleLoad?.length > 0 && <SessionMuscleLoad groups={item.muscleLoad.slice(0, 3)} />}
+        <div className="sl-stack sl-compact sl-history-actions">
+          <Button variant="secondary" to={`/dashboard/history/${item.id}`}>Посмотреть результат</Button>
+          <DeleteHistoryWorkout id={item.id} title={item.title} onDelete={(id) => {
+            setDeleted((current) => [...current, id]);
+            query.reload();
+          }} />
+        </div>
+      </Card>)}
+    </section>) : <Empty title="За этот период нет завершённых тренировок"><Button variant="secondary" to="/dashboard/calendar">Открыть календарь</Button></Empty>)}
   </div>;
 }

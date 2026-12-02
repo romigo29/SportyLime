@@ -11,6 +11,7 @@ import { ProfilePage } from "../features/training/ProfilePage.jsx";
 import { SessionPage } from "../features/training/SessionPage.jsx";
 import { WorkoutEditorPage, WorkoutsPage } from "../features/training/WorkoutsPage.jsx";
 import { WeekPlanPage } from "../features/training/WeekPlanPage.jsx";
+import { MuscleLoadPage } from "../features/training/MuscleLoadPage.jsx";
 import { LoginPage } from "../pages/LoginPage/LoginPage.jsx";
 import { ProfileSetupPage } from "../pages/ProfileSetupPage/ProfileSetupPage.jsx";
 import { RegisterPage } from "../pages/RegisterPage/RegisterPage.jsx";
@@ -42,6 +43,7 @@ export function AppRouter() {
         <Route path="calendar" element={<CalendarPage />} />
         <Route path="calendar/session/:sessionId" element={<SessionPage key="active-session" />} />
         <Route path="history" element={<HistoryPage />} />
+        <Route path="history/load" element={<MuscleLoadPage />} />
         <Route path="history/:sessionId" element={<SessionPage key="history-session" readOnly />} />
         <Route path="admin" element={<Navigate to="/dashboard/admin/stats" replace />} />
         <Route path="admin/:section" element={<AdminPage />} />
