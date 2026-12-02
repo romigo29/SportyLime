@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useAuth } from "../auth/AuthContext.jsx";
-import { optionalNumber, trainingRequest, useAction, useQuery } from "./api.js";
+import { trainingRequest, useAction, useQuery } from "./api.js";
+import { optionalNumber } from "./values.js";
 import { profileDefaults, ProfileLimits, ProfilePreferences } from "./fields.jsx";
 import { Button, Card, ErrorMessage, Field, PageHeader, QueryState } from "./ui.jsx";
 

@@ -1,47 +1,29 @@
 import { Router } from "express";
-import { z } from "zod";
-import { prisma } from "../../lib/prisma.js";
 import { endpoint, entityId, httpError, validate } from "../../lib/http.js";
-import { authenticate } from "../../middleware/authenticate.js";
-import { email, profileSetupSchema, registerSchema } from "../auth/auth.schemas.js";
+import { authenticate, requireActiveUser } from "../../middleware/authenticate.js";
 import { adminRouter } from "../admin/admin.routes.js";
+import { equipmentRouter } from "../equipment/equipment.routes.js";
 import { getCatalog } from "./catalog.js";
 import { getProfile, saveProfile } from "./profile.js";
 import { adoptRecommendation, recommendations } from "./recommendations.js";
 import { archiveGoal, getDashboard, getGoals, getProgress, history, saveGoal, saveMeasurement } from "./progress.js";
+import { changeSchedule, createSchedule, listSchedule } from "./schedule.js";
+import { cancelSession, finishSession, getSession, startSession } from "./sessions.js";
+import { listWorkouts, saveWorkout } from "./workouts.js";
 import {
-  cancelSession, changeSchedule, createSchedule, finishSession, getSession,
-  listSchedule, listWorkouts, saveWorkout, startSession
-} from "./workouts.js";
-import { goalSchema, periodSchema, progressSchema, rescheduleSchema, scheduleSchema, sessionSchema, workoutSchema } from "./training.schemas.js";
+  goalSchema, periodSchema, profileSchema, progressSchema, rescheduleSchema, scheduleSchema, sessionSchema, workoutSchema
+} from "./training.schemas.js";
 
 export const trainingRouter = Router();
 
-trainingRouter.use(authenticate(), async (req, res, next) => {
-  try {
-    req.userId = entityId(req.auth.sub);
-    const user = await prisma.user.findFirst({
-      where: { id: req.userId, status: "active", deletedAt: null, role: { in: ["client", "admin"] } },
-      select: { role: true }
-    });
-    if (!user) throw httpError(403, "Аккаунт недоступен");
-    req.userRole = user.role;
-    next();
-  } catch (error) {
-    next(error);
-  }
-});
+trainingRouter.use(authenticate(), requireActiveUser);
 
-const profileSchema = profileSetupSchema.extend({
-  firstName: registerSchema.shape.firstName,
-  lastName: z.string().trim().max(100, "Фамилия слишком длинная"),
-  email
-});
 const paramId = (req) => entityId(req.params.id);
 const period = (req) => validate(periodSchema, req.query);
 const body = (schema, req) => validate(schema, req.body);
 
 trainingRouter.get("/catalog", endpoint(getCatalog));
+trainingRouter.use("/equipment", equipmentRouter);
 trainingRouter.get("/profile", endpoint((req) => getProfile(req.userId)));
 trainingRouter.put("/profile", endpoint((req) => saveProfile(req.userId, body(profileSchema, req))));
 trainingRouter.get("/dashboard", endpoint((req) => getDashboard(req.userId, period(req))));

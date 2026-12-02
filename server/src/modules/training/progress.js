@@ -1,6 +1,7 @@
 import { prisma } from "../../lib/prisma.js";
 import { httpError } from "../../lib/http.js";
-import { listCompleted, scheduleInclude } from "./workouts.js";
+import { ownedSchedule, scheduleInclude } from "./schedule.js";
+import { listCompleted } from "./sessions.js";
 
 const dayMs = 86400000;
 const isoDay = (date) => date.toISOString().slice(0, 10);
@@ -192,10 +193,10 @@ export async function getProgress(userId, period) {
 
 export async function getDashboard(userId, { timeZone }) {
   const calendar = dates(timeZone);
-  const scheduleWhere = { workout: { userId }, cancelledAt: null };
+  const scheduleWhere = { ...ownedSchedule(userId), cancelledAt: null };
   const [sessions, profile, goals, current, scheduled] = await Promise.all([
     prisma.workoutSession.findMany({
-      where: { scheduledWorkout: { workout: { userId } }, status: "completed", endedAt: { not: null } },
+      where: { scheduledWorkout: ownedSchedule(userId), status: "completed", endedAt: { not: null } },
       select: { endedAt: true }
     }),
     prisma.userProfile.findUnique({ where: { userId } }),

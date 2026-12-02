@@ -2,7 +2,8 @@ import { useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { BrandLogo } from "../../components/BrandLogo/BrandLogo.jsx";
 import { useAuth } from "../../features/auth/AuthContext.jsx";
-import { formatDate, formatMoment, formatNumber, localDate, useQuery, zoneQuery } from "../../features/training/api.js";
+import { useQuery } from "../../features/training/api.js";
+import { formatDate, formatMoment, formatNumber, localDate, zoneQuery } from "../../features/training/values.js";
 import { Button, Card, PageHeader, ProgressBar, QueryState, Status } from "../../features/training/ui.jsx";
 import styles from "./DashboardPage.module.css";
 
@@ -23,7 +24,7 @@ const iconPaths = {
   bolt: <path d="m13 2-8 12h6l-1 8 9-12h-6l1-8Z" />
 };
 
-export function Icon({ name }) {
+function Icon({ name }) {
   return <svg className="sl-inline-icon" viewBox="0 0 24 24" aria-hidden="true">{iconPaths[name]}</svg>;
 }
 

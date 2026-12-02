@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AuthLayout } from "../../components/AuthLayout/AuthLayout.jsx";
 import { useAuth } from "../../features/auth/AuthContext.jsx";
-import { optionalNumber } from "../../features/training/api.js";
+import { optionalNumber } from "../../features/training/values.js";
 import { profileDefaults, ProfileLimits, ProfilePreferences } from "../../features/training/fields.jsx";
 import styles from "./ProfileSetupPage.module.css";
 

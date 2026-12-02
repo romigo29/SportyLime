@@ -5,11 +5,31 @@ export const exerciseInclude = {
   muscleGroups: { include: { muscleGroup: true } }
 };
 
+export function getCatalogEquipment() {
+  return prisma.equipment.findMany({
+    where: { exercises: { some: { exercise: { status: "active" } } } },
+    orderBy: { name: "asc" }
+  });
+}
+
 export async function getCatalog() {
-  const [exercises, muscleGroups, metricTypes] = await Promise.all([
-    prisma.exercise.findMany({ where: { status: "active" }, orderBy: { name: "asc" }, include: exerciseInclude }),
+  const [exercises, muscleGroups, metricTypes, equipment] = await Promise.all([
+    prisma.exercise.findMany({
+      where: { status: "active" },
+      orderBy: { name: "asc" },
+      include: { ...exerciseInclude, equipment: { select: { equipmentKey: true } } }
+    }),
     prisma.muscleGroup.findMany({ orderBy: { name: "asc" } }),
-    prisma.metricType.findMany({ orderBy: { id: "asc" } })
+    prisma.metricType.findMany({ orderBy: { id: "asc" } }),
+    getCatalogEquipment()
   ]);
-  return { exercises, muscleGroups, metricTypes };
+  return {
+    exercises: exercises.map(({ equipment: links, ...exercise }) => ({
+      ...exercise,
+      equipmentKeys: links.map(({ equipmentKey }) => equipmentKey)
+    })),
+    muscleGroups,
+    metricTypes,
+    equipment: equipment.map(({ key, name }) => ({ key, name }))
+  };
 }

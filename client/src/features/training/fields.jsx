@@ -1,4 +1,4 @@
-import { formatNumber } from "./api.js";
+import { formatNumber } from "./values.js";
 import { Field, Options } from "./ui.jsx";
 
 export const levels = { beginner: "Новичок", intermediate: "Базовый", advanced: "Опытный" };

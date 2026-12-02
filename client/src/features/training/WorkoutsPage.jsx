@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { optionalNumber, trainingRequest, useAction, useQuery } from "./api.js";
+import { trainingRequest, useAction, useQuery } from "./api.js";
+import { optionalNumber } from "./values.js";
 import { ExerciseNumbers, exerciseMeasures, measures, PlannedExerciseNumbers, plannedSetAt } from "./fields.jsx";
 import { Button, Card, Empty, ErrorMessage, Field, PageHeader, QueryState, Status } from "./ui.jsx";
 

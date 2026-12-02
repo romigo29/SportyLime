@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { changeDay, dateTimeInput, formatDate, formatMoment, formatNumber, localDate, periodQuery, trainingRequest, useAction, useQuery } from "./api.js";
+import { trainingRequest, useAction, useQuery } from "./api.js";
+import { changeDay, dateTimeInput, formatDate, formatMoment, formatNumber, localDate, periodQuery } from "./values.js";
 import { GoalCard } from "./GoalsPage.jsx";
 import { BarChart, Button, Card, Empty, ErrorMessage, Field, Options, PageHeader, QueryState } from "./ui.jsx";
 

@@ -1,0 +1,6 @@
+services:
+  ollama:
+    gpus: all
+    environment:
+      OLLAMA_LLM_LIBRARY: ${OLLAMA_GPU_LIBRARY:-cuda_v12}
+      OLLAMA_VULKAN: "0"

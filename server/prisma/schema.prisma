@@ -79,11 +79,32 @@ model Exercise {
   updatedAt        DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
   media            ExerciseMedia[]
   muscleGroups     ExerciseMuscleGroup[]
+  equipment        ExerciseEquipment[]
   workoutExercises WorkoutExercise[]
   sessionExercises SessionExercise[]
   goals            UserGoal[]
 
   @@map("exercises")
+}
+
+model Equipment {
+  key                    String              @id @db.VarChar(40)
+  name                   String              @db.VarChar(100)
+  recognitionDescription String              @map("recognition_description") @db.Text
+  exercises              ExerciseEquipment[]
+
+  @@map("equipment")
+}
+
+model ExerciseEquipment {
+  exerciseId   BigInt    @map("exercise_id") @db.BigInt
+  equipmentKey String   @map("equipment_key") @db.VarChar(40)
+  exercise     Exercise @relation(fields: [exerciseId], references: [id], onDelete: Cascade)
+  equipment    Equipment @relation(fields: [equipmentKey], references: [key], onDelete: Cascade)
+
+  @@id([exerciseId, equipmentKey])
+  @@index([equipmentKey])
+  @@map("exercise_equipment")
 }
 
 model ExerciseMedia {

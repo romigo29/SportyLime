@@ -1,14 +1,14 @@
 import { z } from "zod";
 import { entityId } from "../../lib/http.js";
+import { email, profileSetupSchema, registerSchema } from "../auth/auth.schemas.js";
 
 export const id = z.string().transform(entityId);
-export const dateTime = z.iso.datetime({ offset: true, error: "Укажите дату и время" }).transform((value) => new Date(value));
-export const date = z.iso.date({ error: "Укажите корректную дату" }).transform((value) => new Date(value));
-export const measurementTypes = ["reps", "weight_reps", "reps_optional_weight", "duration", "distance_duration"];
+const dateTime = z.iso.datetime({ offset: true, error: "Укажите дату и время" }).transform((value) => new Date(value));
+const date = z.iso.date({ error: "Укажите корректную дату" }).transform((value) => new Date(value));
 const integer = (max, min = 1) => z.number({ error: "Введите число" }).int().min(min).max(max);
-export const amount = (max, min = 0) => z.number({ error: "Введите число" }).min(min).max(max)
+const amount = (max, min = 0) => z.number({ error: "Введите число" }).min(min).max(max)
   .refine((value) => Math.abs(value * 100 - Math.round(value * 100)) < 0.001, "Укажите не более двух знаков после запятой");
-export const optional = (schema) => schema.nullish().transform((value) => value ?? null);
+const optional = (schema) => schema.nullish().transform((value) => value ?? null);
 const text = (max) => z.string().trim().max(max);
 const maxSets = 20;
 const restSeconds = optional(integer(3600, 0));
@@ -17,6 +17,31 @@ const setValues = z.object({
   weight: optional(amount(9999)),
   durationSeconds: optional(integer(86400)),
   distanceMeters: optional(amount(999999, 0.01))
+});
+
+const fieldsByMeasurementType = {
+  reps: ["reps"],
+  weight_reps: ["reps", "weight"],
+  reps_optional_weight: ["reps", "weight"],
+  duration: ["durationSeconds"],
+  distance_duration: ["durationSeconds", "distanceMeters"]
+};
+const measurementFields = Object.keys(setValues.shape);
+const optionalMeasurementFields = ["weight", "distanceMeters"];
+
+export const measurementTypes = Object.keys(fieldsByMeasurementType);
+
+export function measurementMatches(type, values) {
+  if (!Object.hasOwn(fieldsByMeasurementType, type)) return false;
+  const allowedFields = fieldsByMeasurementType[type];
+  return allowedFields.every((field) => optionalMeasurementFields.includes(field) || values[field] !== null) &&
+    measurementFields.every((field) => allowedFields.includes(field) || values[field] === null);
+}
+
+export const profileSchema = profileSetupSchema.extend({
+  firstName: registerSchema.shape.firstName,
+  lastName: z.string().trim().max(100, "Фамилия слишком длинная"),
+  email
 });
 
 export const workoutSchema = z.object({

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { formatDate, formatNumber, localDate, optionalNumber, trainingRequest, useAction, useQuery, zoneQuery } from "./api.js";
+import { trainingRequest, useAction, useQuery } from "./api.js";
+import { formatDate, formatNumber, localDate, optionalNumber, zoneQuery } from "./values.js";
 import { Button, Card, Empty, ErrorMessage, Field, Options, PageHeader, ProgressBar, QueryState, Status } from "./ui.jsx";
 
 const goalTypes = { weekly: "Тренировки в неделю", metric: "Показатель тела", exercise: "Результат упражнения" };

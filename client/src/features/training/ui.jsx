@@ -1,6 +1,6 @@
 import { cloneElement, useId } from "react";
 import { Link } from "react-router-dom";
-import { formatNumber } from "./api.js";
+import { formatNumber } from "./values.js";
 import "./training.css";
 
 export function PageHeader({ title, description, children }) {

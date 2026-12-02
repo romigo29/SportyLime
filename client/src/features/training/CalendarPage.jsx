@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { changeDay, dateTimeInput, formatDate, formatMoment, localDate, periodQuery, trainingRequest, useAction, useQuery } from "./api.js";
+import { trainingRequest, useAction, useQuery } from "./api.js";
+import { changeDay, dateTimeInput, formatDate, formatMoment, localDate, periodQuery } from "./values.js";
 import { ExerciseTechnique, PlannedExerciseNumbers } from "./fields.jsx";
 import { Button, Card, Empty, ErrorMessage, Field, PageHeader, QueryState, Status } from "./ui.jsx";
 

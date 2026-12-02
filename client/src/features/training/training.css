@@ -42,6 +42,8 @@
 }
 .sl-field textarea { min-height: 4.4rem; resize: vertical; }
 .sl-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); gap: 0.75rem; }
+.sl-equipment-preview { display: block; width: auto; height: auto; max-width: 100%; max-height: 16rem; border-radius: 0.6rem; object-fit: contain; }
+@media (hover: hover) and (pointer: fine) { .sl-equipment-camera { display: none; } }
 .sl-error { margin: 0; color: #922524; background: #fff2ef; padding: 0.7rem 0.8rem; border-radius: 0.55rem; }
 .sl-status { display: inline-flex; align-items: center; border-radius: 1rem; padding: 0.3rem 0.65rem; font-size: 0.8rem; font-weight: 650; white-space: nowrap; }
 .sl-status--green { color: #416c16; background: #edf6df; }

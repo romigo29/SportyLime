@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "./api.js";
+import { EquipmentRecognition } from "./EquipmentRecognition.jsx";
 import { ExerciseTechnique, levels, measurementTypes } from "./fields.jsx";
 import { Button, Card, Empty, Field, Options, PageHeader, QueryState, Status } from "./ui.jsx";
 
@@ -8,20 +9,35 @@ export function ExercisesPage() {
   const [search, setSearch] = useState("");
   const [muscle, setMuscle] = useState("");
   const [level, setLevel] = useState("");
+  const [equipment, setEquipment] = useState("");
+  const [showRecognition, setShowRecognition] = useState(false);
+  const equipmentOptions = query.data?.equipment ?? [];
   const exercises = query.data?.exercises.filter((exercise) => (
     exercise.name.toLocaleLowerCase("ru").includes(search.trim().toLocaleLowerCase("ru")) &&
     (!muscle || exercise.muscleGroups.some((item) => item.muscleGroup.id === muscle)) &&
-    (!level || exercise.difficulty === level)
+    (!level || exercise.difficulty === level) &&
+    (!equipment || exercise.equipmentKeys?.includes(equipment))
   ));
   return <div className="sl-stack">
-    <PageHeader title="Упражнения" />
+    <PageHeader title="Упражнения">
+      {equipmentOptions.length > 0 && !showRecognition && <Button variant="secondary" onClick={() => setShowRecognition(true)}>
+        Распознать по фото
+      </Button>}
+    </PageHeader>
     <QueryState query={query} />
     {query.data && <>
+      {showRecognition && <EquipmentRecognition onClose={() => setShowRecognition(false)} onConfirm={(key) => {
+        setEquipment(key);
+        setShowRecognition(false);
+      }} />}
       <Card className="sl-fields">
         <Field label="Поиск" type="search" placeholder="Название упражнения" value={search} onChange={(event) => setSearch(event.target.value)} />
         <Field label="Группа мышц"><Options options={{ "": "Все группы", ...Object.fromEntries(query.data.muscleGroups.map((item) => [item.id, item.name])) }}
           value={muscle} onChange={(event) => setMuscle(event.target.value)} /></Field>
         <Field label="Уровень"><Options options={{ "": "Любой уровень", ...levels }} value={level} onChange={(event) => setLevel(event.target.value)} /></Field>
+        {equipmentOptions.length > 0 && <Field label="Оборудование"><Options
+          options={{ "": "Любое оборудование", ...Object.fromEntries(equipmentOptions.map(({ key, name }) => [key, name])) }}
+          value={equipment} onChange={(event) => setEquipment(event.target.value)} /></Field>}
       </Card>
       {!exercises.length && <Empty title="Упражнения не найдены"><p>Попробуйте поискать по другому названию или изменить фильтры.</p></Empty>}
       <div className="sl-grid">{exercises.map((exercise) => (
