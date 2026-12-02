@@ -1,4 +1,5 @@
 .page {
+  --auth-heading-size: clamp(2rem, 4vw, 3rem);
   display: grid;
   min-height: 100svh;
   grid-template-columns: minmax(22rem, 0.9fr) minmax(30rem, 1.1fr);
@@ -6,6 +7,10 @@
   background:
     radial-gradient(circle at 78% 15%, rgb(213 244 184 / 56%), transparent 26rem),
     #ffffff;
+}
+
+.credentials {
+  --brand-logo-size: var(--auth-heading-size);
 }
 
 .visual {

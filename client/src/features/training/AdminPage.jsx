@@ -1,8 +1,10 @@
 import { useState } from "react";
+import { Navigate, useParams } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext.jsx";
 import { trainingRequest, useAction, useQuery } from "./api.js";
-import { levels, measurementTypes } from "./fields.jsx";
+import { levels, locations, measurementTypes, primaryGoals, trainingTypes } from "./fields.jsx";
 import { Button, Card, Empty, ErrorMessage, Field, Options, PageHeader, QueryState, Status } from "./ui.jsx";
+import { WorkoutForm } from "./WorkoutsPage.jsx";
 
 const roles = { client: "Клиент", admin: "Администратор" };
 const states = { active: "Активен", onboarding: "Настройка профиля", blocked: "Заблокирован" };
@@ -103,14 +105,76 @@ function ExerciseForm({ item, groups, onClose, onSave }) {
   </Card>;
 }
 
+function TemplateForm({ item, catalog, onClose, onSave }) {
+  const [form, setForm] = useState({
+    level: item?.level ?? "beginner", location: item?.location ?? "both",
+    type: item?.type ?? "functional", goals: item?.goals ?? [],
+    minutes: item?.minutes ?? 20, weekly: item?.weekly ?? 3
+  });
+  const change = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }));
+  const workout = item && {
+    ...item, workoutExercises: item.exercises.map(({ exercise, sets }) => ({
+      exercise, plannedSets: sets.length, plannedSetDetails: sets
+    }))
+  };
+  return <>
+    <h2>{item ? "Редактирование общей программы" : "Новая общая программа"}</h2>
+    <WorkoutForm catalog={catalog} workout={workout} onClose={onClose} submitLabel="Сохранить программу" onSave={async (plan) => {
+      const body = { ...plan, ...form, minutes: Number(form.minutes), weekly: Number(form.weekly) };
+      await trainingRequest(item ? `/admin/templates/${item.key}` : "/admin/templates", { method: item ? "PUT" : "POST", body });
+      onSave();
+    }}>
+      <div className="sl-fields">
+        <Field label="Уровень"><Options options={levels} value={form.level} onChange={change("level")} /></Field>
+        <Field label="Место"><Options options={{ ...locations, both: "Дома или в зале" }} value={form.location} onChange={change("location")} /></Field>
+        <Field label="Тип"><Options options={trainingTypes} value={form.type} onChange={change("type")} /></Field>
+        <Field label="Длительность, мин" type="number" min={15} max={180} required value={form.minutes} onChange={change("minutes")} />
+        <Field label="Тренировок в неделю" type="number" min={1} max={7} required value={form.weekly} onChange={change("weekly")} />
+      </div>
+      <fieldset className="sl-fieldset"><legend>Цели</legend><div className="sl-row">
+        {Object.entries(primaryGoals).map(([goal, label]) => <label className="sl-check" key={goal}>
+          <input type="checkbox" checked={form.goals.includes(goal)} onChange={(event) => {
+            const checked = event.target.checked;
+            setForm((current) => ({
+              ...current, goals: checked ? [...current.goals, goal] : current.goals.filter((value) => value !== goal)
+            }));
+          }} />{label}
+        </label>)}
+      </div></fieldset>
+    </WorkoutForm>
+  </>;
+}
+
+const sections = {
+  stats: ["Статистика"],
+  users: ["Пользователи", "Добавить пользователя"],
+  exercises: ["Упражнения", "Добавить упражнение"],
+  templates: ["Общие программы", "Добавить программу"]
+};
+
 export function AdminPage() {
+  const { section } = useParams();
+  if (!Object.hasOwn(sections, section)) return <Navigate to="/dashboard/admin/users" replace />;
+  return <AdminSection key={section} section={section} />;
+}
+
+function AdminSection({ section }) {
   const { user, setUser } = useAuth();
   const query = useQuery(user.role === "admin" ? "/admin" : null);
-  const [section, setSection] = useState("users");
   const [editing, setEditing] = useState(null);
   const action = useAction();
   const data = query.data;
   if (user.role !== "admin") return <Empty title="Нет доступа к управлению"><Button to="/dashboard">На главную</Button></Empty>;
+  if (section === "stats") return <div className="sl-stack">
+    <PageHeader title="Статистика" />
+    <QueryState query={query} />
+    {data && <div className="sl-grid">
+      {Object.entries({
+        "Пользователей": data.users.length, "Упражнений": data.exercises.length, "Программ": data.stats.workouts,
+        "Завершённых занятий": data.stats.completed, "Замеров": data.stats.measurements
+      }).map(([label, value]) => <Card key={label} className="sl-tint"><h3>{label}</h3><strong className="sl-metric">{value}</strong></Card>)}
+    </div>}
+  </div>;
   const close = () => setEditing(null);
   function afterSave(updated) {
     if (updated?.id === user.id) setUser(updated);
@@ -118,27 +182,24 @@ export function AdminPage() {
     query.reload();
   }
   return <div className="sl-stack">
-    <PageHeader title="Управление приложением" />
+    <PageHeader title={sections[section][0]} />
     <QueryState query={query} />
     {data && <>
-      <div className="sl-grid">
-        {Object.entries({
-          "Пользователей": data.users.length, "Упражнений": data.exercises.length, "Программ": data.stats.workouts,
-          "Завершённых занятий": data.stats.completed, "Замеров": data.stats.measurements
-        }).map(([label, value]) => <Card key={label} className="sl-tint"><h3>{label}</h3><strong className="sl-metric">{value}</strong></Card>)}
-      </div>
       <div className="sl-row sl-between">
-        <div className="sl-row">{[["users", "Пользователи"], ["exercises", "Упражнения"]].map(([key, label]) => (
-          <Button aria-pressed={section === key} key={key} variant={section === key ? "secondary" : "quiet"}
-            onClick={() => { setSection(key); close(); }}>{label}</Button>
-        ))}</div>
-        <Button onClick={() => setEditing("new")}>{section === "users" ? "Добавить пользователя" : "Добавить упражнение"}</Button>
+        <Button onClick={() => setEditing("new")}>{sections[section][1]}</Button>
       </div>
-      {editing && (section === "users" ? <UserForm key={editing.id ?? editing} item={editing === "new" ? undefined : editing}
-        onClose={close} onSave={afterSave} /> : <ExerciseForm key={editing.id ?? editing} item={editing === "new" ? undefined : editing}
-        groups={data.muscleGroups} onClose={close} onSave={afterSave} />)}
+      {editing && section === "users" && <UserForm key={editing.id ?? editing} item={editing === "new" ? undefined : editing}
+        onClose={close} onSave={afterSave} />}
+      {editing && section === "exercises" && <ExerciseForm key={editing.id ?? editing} item={editing === "new" ? undefined : editing}
+        groups={data.muscleGroups} onClose={close} onSave={afterSave} />}
+      {editing && section === "templates" && <TemplateForm key={editing.key ?? editing} item={editing === "new" ? undefined : editing}
+        catalog={data.exercises} onClose={close} onSave={afterSave} />}
       <ErrorMessage message={action.error} />
-      <div className="sl-grid">{data[section].map((item) => <Card key={item.id} className="sl-stack sl-compact">
+      {section === "templates" ? <div className="sl-grid">{data.templates.map((item) => <Card key={item.key} className="sl-stack sl-compact">
+        <div className="sl-row sl-between"><h3>{item.title}</h3><Status>{levels[item.level]}</Status></div>
+        <p className="sl-muted">{item.minutes} мин · {item.exercises.map(({ exercise }) => exercise.name).join(" · ")}</p>
+        <div><Button variant="secondary" onClick={() => setEditing(item)}>Редактировать</Button></div>
+      </Card>)}</div> : <div className="sl-grid">{data[section].map((item) => <Card key={item.id} className="sl-stack sl-compact">
         <div className="sl-row sl-between">
           <h3>{section === "users" ? `${item.firstName} ${item.lastName}` : item.name}</h3>
           <Status>{section === "users" ? roles[item.role] : levels[item.difficulty]}</Status>
@@ -155,7 +216,7 @@ export function AdminPage() {
             }
           }}>Удалить</Button>}
         </div>
-      </Card>)}</div>
+      </Card>)}</div>}
     </>}
   </div>;
 }

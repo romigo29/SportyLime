@@ -1,12 +1,15 @@
 import { Router } from "express";
 import { z } from "zod";
 import bcrypt from "bcryptjs";
-import { prisma } from "../../lib/prisma.js";
+import { prisma, runSerializableTransaction } from "../../lib/prisma.js";
 import { endpoint, entityId, httpError, validate } from "../../lib/http.js";
 import { email, password, registerSchema } from "../auth/auth.schemas.js";
 import { publicUserSelect } from "../auth/auth.service.js";
 import { exerciseInclude } from "../training/catalog.js";
-import { id, measurementTypes } from "../training/training.schemas.js";
+import { id, measurementTypes, workoutTemplateSchema } from "../training/training.schemas.js";
+
+import { templateInclude } from "../training/recommendations.js";
+import { validateExercisePlan } from "../training/workouts.js";
 
 export const adminRouter = Router();
 
@@ -39,15 +42,16 @@ const exerciseSchema = z.object({
 });
 
 adminRouter.get("/", endpoint(async () => {
-  const [users, exercises, muscleGroups, workouts, completed, measurements] = await Promise.all([
+  const [users, exercises, muscleGroups, templates, workouts, completed, measurements] = await Promise.all([
     prisma.user.findMany({ where: { deletedAt: null }, select: { ...publicUserSelect, failedLoginAttempts: true }, orderBy: { id: "desc" } }),
     prisma.exercise.findMany({ where: { status: "active" }, include: exerciseInclude, orderBy: { name: "asc" } }),
     prisma.muscleGroup.findMany({ orderBy: { name: "asc" } }),
+    prisma.workoutTemplate.findMany({ include: templateInclude, orderBy: [{ title: "asc" }, { key: "asc" }] }),
     prisma.workout.count(),
     prisma.workoutSession.count({ where: { status: "completed" } }),
     prisma.progressRecord.count()
   ]);
-  return { users, exercises, muscleGroups, stats: { workouts, completed, measurements } };
+  return { users, exercises, muscleGroups, templates, stats: { workouts, completed, measurements } };
 }));
 
 adminRouter.post("/users", endpoint(async (req) => {
@@ -81,7 +85,7 @@ async function saveExercise(input, exerciseId) {
   const ids = [...new Set(muscleGroupIds)];
   const muscles = ids.map((muscleGroupId) => ({ muscleGroupId }));
   const files = media.map((item, sortOrder) => ({ ...item, sortOrder }));
-  return prisma.$transaction(async (db) => {
+  return runSerializableTransaction(async (db) => {
     if (await db.muscleGroup.count({ where: { id: { in: ids } } }) !== ids.length) {
       throw httpError(400, "Выбрана неизвестная группа мышц");
     }
@@ -92,7 +96,7 @@ async function saveExercise(input, exerciseId) {
     }
     const current = await db.exercise.findUnique({
       where: { id: exerciseId, status: "active" },
-      include: { _count: { select: { workoutExercises: true, sessionExercises: true, goals: true } } }
+      include: { _count: { select: { workoutExercises: true, sessionExercises: true, goals: true, templateExercises: true } } }
     });
     if (!current) throw httpError(404, "Упражнение не найдено");
     if (current.measurementType !== details.measurementType &&
@@ -104,7 +108,7 @@ async function saveExercise(input, exerciseId) {
       data: { ...details, muscleGroups: { deleteMany: {}, create: muscles }, media: { deleteMany: {}, create: files } },
       include: exerciseInclude
     });
-  }, { isolationLevel: "Serializable" });
+  });
 }
 
 adminRouter.post("/exercises", endpoint((req) => saveExercise(validate(exerciseSchema, req.body)), 201));
@@ -112,3 +116,22 @@ adminRouter.put("/exercises/:id", endpoint((req) => saveExercise(validate(exerci
 adminRouter.delete("/exercises/:id", endpoint((req) => (
   prisma.exercise.update({ where: { id: entityId(req.params.id), status: "active" }, data: { status: "archived" } })
 )));
+
+function saveTemplate({ exercises, ...details }, key) {
+  return runSerializableTransaction(async (db) => {
+    await validateExercisePlan(db, exercises);
+    const create = exercises.map((exercise, index) => ({ ...exercise, position: index + 1 }));
+    if (!key) {
+      return db.workoutTemplate.create({
+        data: { ...details, exercises: { create } }, include: templateInclude
+      });
+    }
+    await db.workoutTemplateExercise.deleteMany({ where: { templateKey: key } });
+    return db.workoutTemplate.update({
+      where: { key }, data: { ...details, exercises: { create } }, include: templateInclude
+    });
+  });
+}
+
+adminRouter.post("/templates", endpoint((req) => saveTemplate(validate(workoutTemplateSchema, req.body)), 201));
+adminRouter.put("/templates/:key", endpoint((req) => saveTemplate(validate(workoutTemplateSchema, req.body), req.params.key)));

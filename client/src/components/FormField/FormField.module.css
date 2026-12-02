@@ -55,6 +55,10 @@
   color: #818a83;
 }
 
+.control input:focus-visible {
+  outline: none;
+}
+
 .error {
   color: #b22626;
   font-size: 0.82rem;

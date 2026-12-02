@@ -83,8 +83,7 @@ function WorkoutSets({ exercise, sets, update }) {
   </div>;
 }
 
-function WorkoutForm({ catalog, workout, initialExercise }) {
-  const navigate = useNavigate();
+export function WorkoutForm({ catalog, workout, initialExercise, onSave, onClose, children, submitLabel = "Сохранить тренировку" }) {
   const action = useAction();
   const [title, setTitle] = useState(workout?.title ?? "");
   const [description, setDescription] = useState(workout?.description ?? "");
@@ -108,16 +107,14 @@ function WorkoutForm({ catalog, workout, initialExercise }) {
         exerciseId: exercise.id,
         sets: sets.map((set) => Object.fromEntries(setKeys(exercise).map((key) => [key, optionalNumber(set[key])])))
       }));
-      await trainingRequest(workout ? `/workouts/${workout.id}` : "/workouts", {
-        method: workout ? "PUT" : "POST", body: { title, description, exercises }
-      });
-      navigate("/dashboard/workouts");
+      await onSave({ title, description, exercises });
     });
   }
   return <form className="sl-form" onSubmit={submit}>
     <Card className="sl-stack">
       <Field label="Название" required maxLength={150} value={title} onChange={(event) => setTitle(event.target.value)} />
       <Field label="Описание"><textarea maxLength={2000} value={description} onChange={(event) => setDescription(event.target.value)} /></Field>
+      {children}
     </Card>
     {rows.map(({ key, exercise, sets }, index) => (
       <Card key={key} className="sl-stack">
@@ -143,12 +140,13 @@ function WorkoutForm({ catalog, workout, initialExercise }) {
       }}>Добавить упражнение</Button></div>
     </Card>
     <ErrorMessage message={action.error} />
-    <div className="sl-actions"><Button to="/dashboard/workouts" variant="quiet">Назад</Button>
-      <Button type="submit" disabled={!rows.length || action.busy}>Сохранить тренировку</Button></div>
+    <div className="sl-actions"><Button onClick={onClose} variant="quiet">Назад</Button>
+      <Button type="submit" disabled={!rows.length || action.busy}>{submitLabel}</Button></div>
   </form>;
 }
 
 export function WorkoutEditorPage() {
+  const navigate = useNavigate();
   const { workoutId } = useParams();
   const [params] = useSearchParams();
   const catalog = useQuery("/catalog");
@@ -159,6 +157,9 @@ export function WorkoutEditorPage() {
     <QueryState query={catalog} /><QueryState query={workouts} />
     {workoutId && workouts.data && !existing && <Empty title="Тренировка не найдена"><Button to="/dashboard/workouts">К тренировкам</Button></Empty>}
     {catalog.data && (!workoutId || existing) && <WorkoutForm key={workoutId ?? params.get("exercise")} catalog={catalog.data.exercises}
-      workout={existing} initialExercise={catalog.data.exercises.find((item) => item.id === params.get("exercise"))} />}
+      workout={existing} onClose={() => navigate("/dashboard/workouts")} onSave={async (body) => {
+        await trainingRequest(existing ? `/workouts/${existing.id}` : "/workouts", { method: existing ? "PUT" : "POST", body });
+        navigate("/dashboard/workouts");
+      }} initialExercise={catalog.data.exercises.find((item) => item.id === params.get("exercise"))} />}
   </div>;
 }

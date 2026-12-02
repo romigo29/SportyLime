@@ -44,12 +44,14 @@ export const profileSchema = profileSetupSchema.extend({
   email
 });
 
+const plannedSetsSchema = z.array(setValues.extend({ restSeconds })).min(1, "Добавьте хотя бы один подход").max(maxSets);
+
 export const workoutSchema = z.object({
   title: text(150).min(1, "Введите название тренировки"),
   description: optional(text(2000)),
   exercises: z.array(z.object({
     exerciseId: id,
-    sets: z.array(setValues.extend({ restSeconds })).min(1, "Добавьте хотя бы один подход").max(maxSets).optional(),
+    sets: plannedSetsSchema.optional(),
     plannedSets: integer(maxSets).optional(),
     plannedReps: optional(integer(999)),
     plannedRepsBySet: z.array(integer(999)).max(maxSets).default([]),
@@ -105,3 +107,15 @@ export const periodSchema = z.object({
   to: dateTime.optional(),
   timeZone: z.string().max(80).default("UTC")
 }).refine(({ from, to }) => !from || !to || from < to, "Дата окончания должна быть позже даты начала");
+
+export const workoutTemplateSchema = workoutSchema.extend({
+  level: profileSetupSchema.shape.experienceLevel,
+  location: profileSetupSchema.shape.trainingLocation,
+  type: z.enum(["strength", "functional", "cardio", "stretching", "hiit"]),
+  goals: z.array(profileSetupSchema.shape.primaryGoal.unwrap()).max(5)
+    .transform((goals) => [...new Set(goals)]),
+  minutes: integer(180, 15),
+  weekly: integer(7),
+  exercises: z.array(z.object({ exerciseId: id, sets: plannedSetsSchema }))
+    .min(1, "Добавьте хотя бы одно упражнение").max(30, "Можно добавить до 30 упражнений")
+});

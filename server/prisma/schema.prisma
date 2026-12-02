@@ -81,6 +81,7 @@ model Exercise {
   muscleGroups     ExerciseMuscleGroup[]
   equipment        ExerciseEquipment[]
   workoutExercises WorkoutExercise[]
+  templateExercises WorkoutTemplateExercise[]
   sessionExercises SessionExercise[]
   goals            UserGoal[]
 
@@ -150,11 +151,42 @@ model Workout {
   createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
   user              User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  template          WorkoutTemplate?   @relation(fields: [templateKey], references: [key], onDelete: Restrict)
   workoutExercises  WorkoutExercise[]
   scheduledWorkouts ScheduledWorkout[]
 
   @@index([userId])
+  @@index([templateKey])
   @@map("workouts")
+}
+
+model WorkoutTemplate {
+  key         String                    @id @default(uuid()) @db.VarChar(40)
+  title       String                    @db.VarChar(150)
+  description String?                   @db.Text
+  level       String                    @db.VarChar(20)
+  location    String                    @db.VarChar(20)
+  type        String                    @db.VarChar(20)
+  goals       String[]
+  minutes     Int                       @db.SmallInt
+  weekly      Int                       @db.SmallInt
+  exercises   WorkoutTemplateExercise[]
+  workouts    Workout[]
+
+  @@map("workout_templates")
+}
+
+model WorkoutTemplateExercise {
+  templateKey String          @map("template_key") @db.VarChar(40)
+  position    Int             @db.SmallInt
+  exerciseId  BigInt          @map("exercise_id") @db.BigInt
+  sets        Json
+  template    WorkoutTemplate @relation(fields: [templateKey], references: [key], onDelete: Cascade)
+  exercise    Exercise        @relation(fields: [exerciseId], references: [id], onDelete: Restrict)
+
+  @@id([templateKey, position])
+  @@index([exerciseId])
+  @@map("workout_template_exercises")
 }
 
 model WorkoutExercise {

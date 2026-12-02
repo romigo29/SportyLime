@@ -22,6 +22,25 @@ function exercisePlan(exercises) {
   });
 }
 
+export async function validateExercisePlan(db, exercises, previous = []) {
+  const catalog = await db.exercise.findMany({ where: { id: { in: exercises.map((row) => row.exerciseId) } } });
+  for (const [index, row] of exercises.entries()) {
+    const exercise = catalog.find((item) => item.id === row.exerciseId);
+    const wasIncluded = previous.some((item) => item.exerciseId === row.exerciseId);
+    if (!exercise || (exercise.status !== "active" && !wasIncluded)) {
+      throw httpError(400, `Упражнение №${index + 1} недоступно`);
+    }
+    const sets = row.sets ?? row.plannedSetDetails ?? [{
+      reps: row.plannedReps, weight: row.plannedWeight,
+      durationSeconds: row.plannedDurationSeconds, distanceMeters: row.plannedDistanceMeters
+    }];
+    const invalidSet = sets.findIndex((set) => !measurementMatches(exercise.measurementType, set));
+    if (invalidSet !== -1) {
+      throw httpError(400, `Проверьте нагрузку в подходе ${invalidSet + 1} упражнения «${exercise.name}»`);
+    }
+  }
+}
+
 export function listWorkouts(userId) {
   return prisma.workout.findMany({ where: { userId, status: "active" }, include: workoutInclude, orderBy: { updatedAt: "desc" } });
 }
@@ -31,23 +50,8 @@ export async function saveWorkout(userId, input, id) {
   return runSerializableTransaction(async (db) => {
     const existing = id ? await db.workout.findFirst({ where: { id, userId }, include: workoutInclude }) : null;
     if (id && !existing) throw httpError(404, "Тренировка не найдена");
-    const catalog = await db.exercise.findMany({ where: { id: { in: exercises.map((row) => row.exerciseId) } } });
     const create = exercisePlan(exercises);
-    for (const [index, row] of create.entries()) {
-      const exercise = catalog.find((item) => item.id === row.exerciseId);
-      const wasIncluded = existing?.workoutExercises.some((item) => item.exerciseId === row.exerciseId);
-      if (!exercise || (exercise.status !== "active" && !wasIncluded)) {
-        throw httpError(400, `Упражнение №${index + 1} недоступно`);
-      }
-      const sets = row.plannedSetDetails ?? [{
-        reps: row.plannedReps, weight: row.plannedWeight,
-        durationSeconds: row.plannedDurationSeconds, distanceMeters: row.plannedDistanceMeters
-      }];
-      const invalidSet = sets.findIndex((set) => !measurementMatches(exercise.measurementType, set));
-      if (invalidSet !== -1) {
-        throw httpError(400, `Проверьте нагрузку в подходе ${invalidSet + 1} упражнения «${exercise.name}»`);
-      }
-    }
+    await validateExercisePlan(db, create, existing?.workoutExercises);
     if (!id) return db.workout.create({ data: { userId, ...details, workoutExercises: { create } }, include: workoutInclude });
     return db.workout.update({
       where: { id }, data: { ...details, workoutExercises: { deleteMany: {}, create } }, include: workoutInclude
@@ -55,12 +59,10 @@ export async function saveWorkout(userId, input, id) {
   });
 }
 
-export function copyWorkout(userId, templateKey, title, description, exercises) {
-  return runSerializableTransaction(async (db) => {
-    const previous = await db.workout.findFirst({ where: { userId, templateKey, status: "active" }, include: workoutInclude });
-    return previous ?? db.workout.create({
-      data: { userId, templateKey, title, description, workoutExercises: { create: exercisePlan(exercises) } },
-      include: workoutInclude
-    });
+export async function copyWorkout(db, userId, templateKey, title, description, exercises) {
+  const previous = await db.workout.findFirst({ where: { userId, templateKey, status: "active" }, include: workoutInclude });
+  return previous ?? db.workout.create({
+    data: { userId, templateKey, title, description, workoutExercises: { create: exercisePlan(exercises) } },
+    include: workoutInclude
   });
 }

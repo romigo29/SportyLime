@@ -1,7 +1,7 @@
 .heading {
   margin: 0 0 1.5rem;
   color: var(--color-ink);
-  font-size: clamp(2rem, 4vw, 3rem);
+  font-size: var(--auth-heading-size);
   font-weight: 850;
   letter-spacing: -0.045em;
   line-height: 1.05;

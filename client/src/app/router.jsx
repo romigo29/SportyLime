@@ -1,4 +1,5 @@
 import { Navigate, Route, Routes } from "react-router-dom";
+import { useAuth } from "../features/auth/AuthContext.jsx";
 import { GuestRoute, OnboardingRoute, ProtectedRoute } from "../features/auth/RouteGuards.jsx";
 import { DashboardLayout, DashboardPage } from "../pages/DashboardPage/DashboardPage.jsx";
 import { AdminPage } from "../features/training/AdminPage.jsx";
@@ -14,6 +15,11 @@ import { ProfileSetupPage } from "../pages/ProfileSetupPage/ProfileSetupPage.jsx
 import { RegisterPage } from "../pages/RegisterPage/RegisterPage.jsx";
 import { WelcomePage } from "../pages/WelcomePage/WelcomePage.jsx";
 
+function DashboardHome() {
+  const { user } = useAuth();
+  return user.role === "admin" ? <Navigate to="/dashboard/admin" replace /> : <DashboardPage />;
+}
+
 // Route declarations stay in one place so pages remain independent of navigation setup.
 export function AppRouter() {
   return (
@@ -23,7 +29,7 @@ export function AppRouter() {
       <Route path="/login" element={<GuestRoute><LoginPage /></GuestRoute>} />
       <Route path="/setup-profile" element={<OnboardingRoute><ProfileSetupPage /></OnboardingRoute>} />
       <Route path="/dashboard" element={<ProtectedRoute><DashboardLayout /></ProtectedRoute>}>
-        <Route index element={<DashboardPage />} />
+        <Route index element={<DashboardHome />} />
         <Route path="profile" element={<ProfilePage />} />
         <Route path="workouts" element={<WorkoutsPage />} />
         <Route path="workouts/new" element={<WorkoutEditorPage />} />
@@ -35,7 +41,8 @@ export function AppRouter() {
         <Route path="calendar/session/:sessionId" element={<SessionPage key="active-session" />} />
         <Route path="history" element={<HistoryPage />} />
         <Route path="history/:sessionId" element={<SessionPage key="history-session" readOnly />} />
-        <Route path="admin" element={<AdminPage />} />
+        <Route path="admin" element={<Navigate to="/dashboard/admin/stats" replace />} />
+        <Route path="admin/:section" element={<AdminPage />} />
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

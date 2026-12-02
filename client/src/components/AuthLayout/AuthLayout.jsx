@@ -4,7 +4,7 @@ import styles from "./AuthLayout.module.css";
 
 export function AuthLayout({ children, compact = false }) {
   return (
-    <main className={styles.page}>
+    <main className={`${styles.page} ${compact ? "" : styles.credentials}`}>
       <section className={styles.visual} aria-label="SportyLime">
         <BrandLogo />
         <div className={styles.message}>
@@ -12,7 +12,7 @@ export function AuthLayout({ children, compact = false }) {
           <strong>Развивайся.</strong>
           <span>Все инструменты для уверенного движения к своей цели.</span>
         </div>
-        <img src={equipmentImage} alt="" aria-hidden="true" />
+        {compact && <img src={equipmentImage} alt="" aria-hidden="true" />}
       </section>
 
       <section className={`${styles.formSide} ${compact ? styles.compact : ""}`}>

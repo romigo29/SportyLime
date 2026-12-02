@@ -34,9 +34,17 @@ const navItems = [
   ["calendar", "Календарь", "calendar"], ["history", "История", "history"]
 ];
 
+const adminNavItems = [
+  ["progress", "Статистика", "admin/stats"],
+  ["profile", "Пользователи", "admin/users"],
+  ["exercise", "Упражнения", "admin/exercises"],
+  ["workout", "Общие программы", "admin/templates"]
+];
+
 export function DashboardLayout() {
   const navigate = useNavigate();
   const { user, logout } = useAuth();
+  const isAdmin = user.role === "admin";
   const [expanded, setExpanded] = useState({});
   const { pathname } = useLocation();
   const open = expanded.path === pathname ? expanded.menu : null;
@@ -56,27 +64,26 @@ export function DashboardLayout() {
       <aside className={styles.sidebar}>
         <div className={styles.brand}><BrandLogo /></div>
         <nav aria-label="Основная навигация">
-          {navItems.map(([icon, label, path]) => (
+          {(isAdmin ? adminNavItems : navItems).map(([icon, label, path]) => (
             <NavLink className={active} key={label} to={path ? `/dashboard/${path}` : "/dashboard"} end={!path}>
               <Icon name={icon} /><span>{label}</span>
             </NavLink>
           ))}
-          {user.role === "admin" && <NavLink className={active} to="/dashboard/admin"><Icon name="exercise" /><span>Управление</span></NavLink>}
         </nav>
         <div className={styles.accountLinks}>
-          <NavLink className={active} to="/dashboard/profile"><Icon name="profile" /><span>Профиль</span></NavLink>
+          {!isAdmin && <NavLink className={active} to="/dashboard/profile"><Icon name="profile" /><span>Профиль</span></NavLink>}
           <button type="button" onClick={signOut}><Icon name="logout" /><span>Выйти</span></button>
         </div>
       </aside>
 
       <main className={styles.main}>
         <div className={styles.userControls} onKeyDown={(event) => { if (event.key === "Escape") setExpanded({}); }}>
-          <button className={styles.notification} type="button" aria-label="Уведомления" aria-expanded={open === "notifications"} onClick={() => toggle("notifications")}><Icon name="bell" /></button>
+          {!isAdmin && <button className={styles.notification} type="button" aria-label="Уведомления" aria-expanded={open === "notifications"} onClick={() => toggle("notifications")}><Icon name="bell" /></button>}
           <button className={styles.userMenu} type="button" onClick={() => toggle("user")} aria-expanded={open === "user"} aria-label="Меню пользователя">
             <span className={styles.avatar}>{initials}</span><strong>{user.firstName}{user.lastName ? ` ${user.lastName[0]}.` : ""}</strong><span className={styles.chevron}>⌄</span>
           </button>
           {open === "user" && <div className={styles.menu}><span>{user.email}</span>
-            <Button variant="secondary" to="/dashboard/profile" onClick={() => setExpanded({})}>Профиль</Button>
+            {!isAdmin && <Button variant="secondary" to="/dashboard/profile" onClick={() => setExpanded({})}>Профиль</Button>}
             <Button variant="danger" onClick={signOut}>Выйти из аккаунта</Button>
           </div>}
           {open === "notifications" && <div className={styles.menu}>
