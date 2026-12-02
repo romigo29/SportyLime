@@ -10,6 +10,7 @@ import { HistoryPage, ProgressPage } from "../features/training/ProgressPage.jsx
 import { ProfilePage } from "../features/training/ProfilePage.jsx";
 import { SessionPage } from "../features/training/SessionPage.jsx";
 import { WorkoutEditorPage, WorkoutsPage } from "../features/training/WorkoutsPage.jsx";
+import { WeekPlanPage } from "../features/training/WeekPlanPage.jsx";
 import { LoginPage } from "../pages/LoginPage/LoginPage.jsx";
 import { ProfileSetupPage } from "../pages/ProfileSetupPage/ProfileSetupPage.jsx";
 import { RegisterPage } from "../pages/RegisterPage/RegisterPage.jsx";
@@ -33,6 +34,7 @@ export function AppRouter() {
         <Route path="profile" element={<ProfilePage />} />
         <Route path="workouts" element={<WorkoutsPage />} />
         <Route path="workouts/new" element={<WorkoutEditorPage />} />
+        <Route path="workouts/week" element={<WeekPlanPage />} />
         <Route path="workouts/:workoutId/edit" element={<WorkoutEditorPage />} />
         <Route path="exercises" element={<ExercisesPage />} />
         <Route path="goals" element={<GoalsPage />} />

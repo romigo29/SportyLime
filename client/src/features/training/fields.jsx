@@ -32,9 +32,15 @@ export function ProfileLimits({ value, change, onboarding = false }) {
   return <div className="sl-fields">
     <Field type="number" min="15" max="180" required label="Доступное время, мин" value={value.preferredDurationMinutes} onChange={(event) => change("preferredDurationMinutes", event.target.value)} />
     <Field type="number" min="1" max="7" required label="Тренировок в неделю" value={value.preferredSessionsPerWeek} onChange={(event) => change("preferredSessionsPerWeek", event.target.value)} />
+    <ProfileMeasurements value={value} change={change} onboarding={onboarding} />
+  </div>;
+}
+
+export function ProfileMeasurements({ value, change, onboarding = false }) {
+  return <>
     <Field type="number" min="50" max="270" label="Рост, см" value={value.heightCm ?? ""} onChange={(event) => change("heightCm", event.target.value)} />
     {onboarding && <Field type="number" min="0.01" max="700" step="0.01" label="Вес, кг" value={value.weightKg ?? ""} onChange={(event) => change("weightKg", event.target.value)} />}
-  </div>;
+  </>;
 }
 
 export const measures = {
@@ -88,7 +94,7 @@ export function ExerciseTechnique({ exercise }) {
           /\.(mp4|webm|ogv)(\?|$)/i.test(item.url) ? (
             <video src={item.url} controls preload="metadata" aria-label={item.caption || exercise.name} />
           ) : <a href={item.url} target="_blank" rel="noreferrer">Открыть демонстрацию ↗</a>}
-        {item.caption && <figcaption>{item.caption}</figcaption>}
+        {item.caption && item.caption !== "ExerciseDB · AscendAPI" && <figcaption>{item.caption}</figcaption>}
       </figure>
     ))}</div>}
   </div>;

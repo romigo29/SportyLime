@@ -9,9 +9,9 @@ import { adoptRecommendation, recommendations } from "./recommendations.js";
 import { archiveGoal, getDashboard, getGoals, getProgress, history, saveGoal, saveMeasurement } from "./progress.js";
 import { changeSchedule, createSchedule, listSchedule } from "./schedule.js";
 import { cancelSession, finishSession, getSession, startSession } from "./sessions.js";
-import { listWorkouts, saveWorkout } from "./workouts.js";
+import { listWorkouts, recentExerciseSets, saveWorkout, saveWorkoutWeek } from "./workouts.js";
 import {
-  goalSchema, periodSchema, profileSchema, progressSchema, rescheduleSchema, scheduleSchema, sessionSchema, workoutSchema
+  goalSchema, periodSchema, profileSchema, progressSchema, rescheduleSchema, scheduleSchema, sessionSchema, weekPlanSchema, workoutSchema
 } from "./training.schemas.js";
 
 export const trainingRouter = Router();
@@ -31,6 +31,9 @@ trainingRouter.get("/dashboard", endpoint((req) => getDashboard(req.userId, peri
 trainingRouter.get("/recommendations", endpoint((req) => recommendations(req.userId)));
 trainingRouter.post("/recommendations/:key", endpoint((req) => adoptRecommendation(req.userId, req.params.key), 201));
 trainingRouter.get("/workouts", endpoint((req) => listWorkouts(req.userId)));
+trainingRouter.get("/workouts/recent-sets", endpoint((req) => recentExerciseSets(req.userId)));
+trainingRouter.get("/workouts/week", endpoint((req) => recommendations(req.userId, undefined, { forWeek: true })));
+trainingRouter.post("/workouts/week", endpoint((req) => saveWorkoutWeek(req.userId, body(weekPlanSchema, req).sessions), 201));
 trainingRouter.post("/workouts", endpoint((req) => saveWorkout(req.userId, body(workoutSchema, req)), 201));
 trainingRouter.put("/workouts/:id", endpoint((req) => saveWorkout(req.userId, body(workoutSchema, req), paramId(req))));
 

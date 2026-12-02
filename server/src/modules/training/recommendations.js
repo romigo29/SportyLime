@@ -1,13 +1,14 @@
 import { prisma, runSerializableTransaction } from "../../lib/prisma.js";
 import { httpError } from "../../lib/http.js";
 import { copyWorkout } from "./workouts.js";
+import { exerciseInclude } from "./catalog.js";
 
 const levels = ["beginner", "intermediate", "advanced"];
 export const templateInclude = {
-  exercises: { orderBy: { position: "asc" }, include: { exercise: true } }
+  exercises: { orderBy: { position: "asc" }, include: { exercise: { include: exerciseInclude } } }
 };
 
-export async function recommendations(userId, db = prisma) {
+export async function recommendations(userId, db = prisma, { forWeek = false } = {}) {
   const [profile, options] = await Promise.all([
     db.userProfile.findUnique({ where: { userId } }),
     db.workoutTemplate.findMany({
@@ -44,12 +45,14 @@ export async function recommendations(userId, db = prisma) {
       if (session.status === "completed") counts.completed += 1;
     }
   }
-  return available.map(({ exercises, ...item }) => {
+  const ranked = available.map(({ exercises, ...item }) => {
     const { attempts, completed } = stats.get(item.key);
     const goalMatches = item.goals.includes(profile?.primaryGoal ?? "fitness");
     const typeMatches = profile?.trainingTypes.includes(item.type);
     const levelMatches = item.level === experience;
-    const score = Number(goalMatches) * 3 + Number(Boolean(typeMatches)) * 2
+    const muscleGroupIds = [...new Set(exercises.flatMap(({ exercise }) => exercise.muscleGroups.map(({ muscleGroupId }) => muscleGroupId)))];
+    const matchedMuscles = (profile?.targetMuscleGroupIds ?? []).filter((id) => muscleGroupIds.includes(id)).length;
+    const score = (forWeek ? matchedMuscles * 4 : 0) + Number(goalMatches) * 3 + Number(Boolean(typeMatches)) * 2
       + (levelMatches ? 0.75 : 0)
       - Math.abs((profile?.preferredSessionsPerWeek ?? 3) - item.weekly) * 0.25
       + (attempts >= 5 ? completed / attempts * 2 : 0);
@@ -58,10 +61,11 @@ export async function recommendations(userId, db = prisma) {
     if (levelMatches) reasons.push("Соответствует уровню подготовки");
     if (typeMatches) reasons.push("Совпадает с выбранным типом тренировок");
     if (attempts >= 5) reasons.push(`В группе с сопоставимым опытом завершено ${completed} из ${attempts} начатых занятий`);
-    return { ...item, exercises: exercises.map(({ exerciseId, exercise, sets }) => ({ exerciseId, name: exercise.name, sets })), reasons, score };
-  }).sort((a, b) => b.score - a.score || a.minutes - b.minutes)
-    .slice(0, 4)
-    .map(({ score, ...item }) => item);
+    return { ...item, exercises: exercises.map(({ exerciseId, exercise, sets }) => ({
+      exerciseId, name: exercise.name, media: exercise.media, sets
+    })), reasons, score };
+  }).sort((a, b) => b.score - a.score || a.minutes - b.minutes);
+  return (forWeek ? ranked : ranked.slice(0, 4)).map(({ score, ...item }) => item);
 }
 
 export async function adoptRecommendation(userId, key) {

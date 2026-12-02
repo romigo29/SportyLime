@@ -1,10 +1,35 @@
 import { httpError } from "../../lib/http.js";
 import { prisma, runSerializableTransaction } from "../../lib/prisma.js";
 import { measurementMatches } from "./training.schemas.js";
+import { exerciseInclude } from "./catalog.js";
 
 const workoutInclude = {
-  workoutExercises: { orderBy: { position: "asc" }, include: { exercise: true } }
+  workoutExercises: { orderBy: { position: "asc" }, include: { exercise: { include: exerciseInclude } } }
 };
+
+export async function recentExerciseSets(userId) {
+  const recent = await prisma.sessionExercise.findMany({
+    where: {
+      session: { status: "completed", endedAt: { not: null }, scheduledWorkout: { workout: { userId } } },
+      exercise: { status: "active" },
+      setResults: { some: {} }
+    },
+    distinct: ["exerciseId"],
+    orderBy: [{ session: { endedAt: "desc" } }, { sessionId: "desc" }, { position: "asc" }],
+    select: {
+      exerciseId: true, restSeconds: true, plannedSetDetails: true,
+      setResults: { orderBy: { setNumber: "asc" }, select: {
+        setNumber: true, reps: true, weight: true, durationSeconds: true, distanceMeters: true
+      } }
+    }
+  });
+  return recent.map(({ exerciseId, plannedSetDetails, restSeconds, setResults }) => ({
+    exerciseId,
+    sets: setResults.map(({ setNumber, ...values }) => ({
+      ...values, restSeconds: plannedSetDetails?.[setNumber - 1]?.restSeconds ?? (plannedSetDetails ? null : restSeconds)
+    }))
+  }));
+}
 
 function exercisePlan(exercises) {
   return exercises.map(({ sets, ...exercise }, index) => {
@@ -64,5 +89,31 @@ export async function copyWorkout(db, userId, templateKey, title, description, e
   return previous ?? db.workout.create({
     data: { userId, templateKey, title, description, workoutExercises: { create: exercisePlan(exercises) } },
     include: workoutInclude
+  });
+}
+
+export async function saveWorkoutWeek(userId, sessions) {
+  const times = sessions.map(({ scheduledAt }) => scheduledAt.getTime());
+  if (new Set(times).size !== times.length || Math.max(...times) - Math.min(...times) > 7 * 86400000) {
+    throw httpError(400, "Выберите разные даты и время в пределах одной недели");
+  }
+  return runSerializableTransaction(async (db) => {
+    if (times.some((time) => time <= Date.now())) throw httpError(400, "Выберите будущее время для всех занятий");
+    const occupied = await db.scheduledWorkout.findFirst({
+      where: { scheduledAt: { in: sessions.map(({ scheduledAt }) => scheduledAt) }, workout: { userId },
+        cancelledAt: null, OR: [{ session: null }, { session: { status: { not: "cancelled" } } }] },
+      select: { id: true }
+    });
+    if (occupied) throw httpError(409, "В календаре уже есть занятие на выбранное время");
+    const saved = [];
+    for (const { exercises, scheduledAt, ...details } of sessions) {
+      const create = exercisePlan(exercises);
+      await validateExercisePlan(db, create);
+      const workout = await db.workout.create({
+        data: { userId, ...details, workoutExercises: { create } }, select: { id: true }
+      });
+      saved.push(await db.scheduledWorkout.create({ data: { workoutId: workout.id, scheduledAt } }));
+    }
+    return saved;
   });
 }

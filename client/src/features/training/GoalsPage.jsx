@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { trainingRequest, useAction, useQuery } from "./api.js";
+import { GoalVisualization } from "./GoalVisualization.jsx";
 import { formatDate, formatNumber, localDate, optionalNumber, zoneQuery } from "./values.js";
 import { Button, Card, Empty, ErrorMessage, Field, Options, PageHeader, ProgressBar, QueryState, Status } from "./ui.jsx";
 
@@ -18,6 +19,7 @@ export function GoalCard({ goal, children }) {
       {goal.targetDate && ` · до ${formatDate(goal.targetDate.slice(0, 10))}`}</p>
     <ProgressBar label={goal.title} value={goal.percent} />
     <p>{formatNumber(goal.actual)} / {formatNumber(goal.targetValue)} {goal.unit}</p>
+    <GoalVisualization goal={goal} />
     {children}
   </Card>;
 }

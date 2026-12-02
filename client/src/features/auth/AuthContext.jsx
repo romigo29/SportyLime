@@ -11,6 +11,10 @@ export function getAccessToken() {
   return localStorage.getItem(ACCESS_TOKEN_KEY) ?? sessionStorage.getItem(ACCESS_TOKEN_KEY);
 }
 
+export function onboardingRequest(path, options) {
+  return apiRequest(path, { ...options, token: sessionStorage.getItem(ONBOARDING_TOKEN_KEY) });
+}
+
 function readStoredUser() {
   try {
     return JSON.parse(sessionStorage.getItem(ONBOARDING_USER_KEY) ?? "null");
@@ -22,6 +26,7 @@ function readStoredUser() {
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [onboardingUser, setOnboardingUser] = useState(readStoredUser);
+  const [onboardingDestination, setOnboardingDestination] = useState("/dashboard");
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
@@ -41,6 +46,7 @@ export function AuthProvider({ children }) {
   }, []);
 
   function storeOnboarding(result) {
+    setOnboardingDestination("/dashboard");
     sessionStorage.setItem(ONBOARDING_TOKEN_KEY, result.onboardingToken);
     sessionStorage.setItem(ONBOARDING_USER_KEY, JSON.stringify(result.user));
     setOnboardingUser(result.user);
@@ -66,7 +72,7 @@ export function AuthProvider({ children }) {
     return { onboardingRequired: false };
   }
 
-  async function completeProfile(profile) {
+  async function completeProfile(profile, destination = "/dashboard") {
     const token = sessionStorage.getItem(ONBOARDING_TOKEN_KEY);
     if (!token) {
       throw new Error("Сессия регистрации истекла. Зарегистрируйтесь снова");
@@ -80,6 +86,7 @@ export function AuthProvider({ children }) {
     localStorage.setItem(ACCESS_TOKEN_KEY, result.token);
     sessionStorage.removeItem(ONBOARDING_TOKEN_KEY);
     sessionStorage.removeItem(ONBOARDING_USER_KEY);
+    setOnboardingDestination(destination);
     setOnboardingUser(null);
     setUser(result.user);
   }
@@ -94,6 +101,7 @@ export function AuthProvider({ children }) {
     () => ({
       user,
       onboardingUser,
+      onboardingDestination,
       hasOnboardingSession: Boolean(sessionStorage.getItem(ONBOARDING_TOKEN_KEY)),
       isLoading,
       register,
@@ -102,7 +110,7 @@ export function AuthProvider({ children }) {
       setUser,
       logout
     }),
-    [user, onboardingUser, isLoading]
+    [user, onboardingUser, onboardingDestination, isLoading]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

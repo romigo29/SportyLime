@@ -66,6 +66,9 @@ export const workoutSchema = z.object({
 });
 
 export const scheduleSchema = z.object({ workoutId: id, scheduledAt: dateTime });
+export const weekPlanSchema = z.object({
+  sessions: z.array(workoutSchema.extend({ scheduledAt: dateTime })).min(1).max(7)
+});
 export const rescheduleSchema = scheduleSchema.pick({ scheduledAt: true });
 
 export const sessionSchema = z.object({

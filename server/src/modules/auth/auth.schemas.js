@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { entityId } from "../../lib/http.js";
 
 export const email = z
   .string()
@@ -32,5 +33,6 @@ export const profileSetupSchema = z.object({
   preferredDurationMinutes: z.coerce.number().int().min(15).max(180),
   primaryGoal: z.enum(["fitness", "strength", "muscle", "endurance", "weight"]).default("fitness"),
   trainingTypes: z.array(z.enum(["strength", "functional", "cardio", "stretching", "hiit"])).max(5).default([]).transform((types) => [...new Set(types)]),
+  targetMuscleGroupIds: z.array(z.string().transform(entityId)).max(50).transform((ids) => [...new Set(ids)]).optional(),
   heightCm: z.number().int().min(50).max(270).nullable().optional()
 });

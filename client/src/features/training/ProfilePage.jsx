@@ -3,9 +3,11 @@ import { useAuth } from "../auth/AuthContext.jsx";
 import { trainingRequest, useAction, useQuery } from "./api.js";
 import { optionalNumber } from "./values.js";
 import { profileDefaults, ProfileLimits, ProfilePreferences } from "./fields.jsx";
+import { MusclePicker } from "./MusclePicker.jsx";
 import { Button, Card, ErrorMessage, Field, PageHeader, QueryState } from "./ui.jsx";
 
 function ProfileForm({ data }) {
+  const catalog = useQuery("/catalog");
   const { setUser } = useAuth();
   const { user, profile } = data;
   const [form, setForm] = useState({ ...profileDefaults, ...profile, firstName: user.firstName, lastName: user.lastName, email: user.email });
@@ -37,6 +39,9 @@ function ProfileForm({ data }) {
       <h2>Параметры тренировок</h2>
       <ProfilePreferences value={form} change={change} />
       <ProfileLimits value={form} change={change} />
+      <QueryState query={catalog} />
+      {catalog.data && <MusclePicker groups={catalog.data.muscleGroups} selected={form.targetMuscleGroupIds ?? []}
+        onChange={(ids) => change("targetMuscleGroupIds", ids)} />}
       <ErrorMessage message={action.error} />
       <div className="sl-row sl-between">
         <Button type="submit" disabled={action.busy}>Сохранить профиль</Button>

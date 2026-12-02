@@ -22,9 +22,9 @@ export function GuestRoute({ children }) {
 }
 
 export function OnboardingRoute({ children }) {
-  const { user, hasOnboardingSession, isLoading } = useAuth();
+  const { user, hasOnboardingSession, isLoading, onboardingDestination } = useAuth();
   if (isLoading) return <LoadingScreen />;
-  if (user) return <Navigate to="/dashboard" replace />;
+  if (user) return <Navigate to={onboardingDestination} replace />;
   if (!hasOnboardingSession) return <Navigate to="/register" replace />;
   return children;
 }

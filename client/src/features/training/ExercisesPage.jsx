@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "./api.js";
 import { EquipmentRecognition } from "./EquipmentRecognition.jsx";
+import { ExercisePreview } from "./ExercisePreview.jsx";
 import { ExerciseTechnique, levels, measurementTypes } from "./fields.jsx";
 import { Button, Card, Empty, Field, Options, PageHeader, QueryState, Status } from "./ui.jsx";
 
@@ -42,12 +43,16 @@ export function ExercisesPage() {
       {!exercises.length && <Empty title="Упражнения не найдены"><p>Попробуйте поискать по другому названию или изменить фильтры.</p></Empty>}
       <div className="sl-grid">{exercises.map((exercise) => (
         <Card key={exercise.id} className="sl-stack sl-compact">
+          <ExercisePreview exercise={exercise} />
           <div className="sl-row sl-between"><h2>{exercise.name}</h2><Status>{levels[exercise.difficulty]}</Status></div>
           <p className="sl-muted">{exercise.muscleGroups.map(({ muscleGroup }) => muscleGroup.name).join(", ") || measurementTypes[exercise.measurementType]}</p>
           <details><summary>Техника выполнения</summary><ExerciseTechnique exercise={exercise} /></details>
           <div><Button variant="secondary" to={`/dashboard/workouts/new?exercise=${exercise.id}`}>Добавить в новую тренировку</Button></div>
         </Card>
       ))}</div>
+      <footer className="sl-catalog-credit">
+        <a href="https://oss.exercisedb.dev/docs" target="_blank" rel="noreferrer">ExerciseDB · AscendAPI</a>
+      </footer>
     </>}
   </div>;
 }

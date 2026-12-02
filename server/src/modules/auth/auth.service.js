@@ -2,6 +2,7 @@ import bcrypt from "bcryptjs";
 import { prisma } from "../../lib/prisma.js";
 import { httpError } from "../../lib/http.js";
 import { createAccessToken, createOnboardingToken } from "./auth.tokens.js";
+import { validateTargetMuscles } from "../training/catalog.js";
 
 async function matchesPassword(input, hash) {
   // Check the original first to preserve passwords saved with intentional whitespace.
@@ -59,6 +60,7 @@ export async function completeUserProfile(userId, { weightKg, ...input }) {
   }
 
   const updatedUser = await prisma.$transaction(async (transaction) => {
+    await validateTargetMuscles(transaction, input.targetMuscleGroupIds);
     const updated = await transaction.user.updateMany({
       where: { id, status: "onboarding", deletedAt: null },
       data: { status: "active" }

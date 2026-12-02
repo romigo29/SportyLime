@@ -35,6 +35,7 @@ model UserProfile {
   preferredDurationMinutes Int      @map("preferred_duration_minutes") @db.SmallInt
   primaryGoal               String   @default("fitness") @map("primary_goal") @db.VarChar(20)
   trainingTypes             String[] @default([]) @map("training_types")
+  targetMuscleGroupIds      BigInt[] @default([]) @map("target_muscle_group_ids")
   heightCm                  Int?     @map("height_cm") @db.SmallInt
   updatedAt                DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
   user                     User     @relation(fields: [userId], references: [id], onDelete: Cascade)

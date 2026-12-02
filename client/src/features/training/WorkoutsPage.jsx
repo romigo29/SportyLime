@@ -1,9 +1,18 @@
 import { useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { trainingRequest, useAction, useQuery } from "./api.js";
+import { ExercisePreview } from "./ExercisePreview.jsx";
 import { optionalNumber } from "./values.js";
 import { ExerciseNumbers, exerciseMeasures, measures, PlannedExerciseNumbers, plannedSetAt } from "./fields.jsx";
 import { Button, Card, Empty, ErrorMessage, Field, PageHeader, QueryState, Status } from "./ui.jsx";
+
+function WorkoutExerciseTiles({ exercises }) {
+  return <ol className="sl-exercise-tiles">{exercises.map(({ key, exercise, row }) => <li key={key}>
+    <ExercisePreview exercise={exercise} />
+    <strong>{exercise.name}</strong>
+    {row && <span className="sl-muted">{row.plannedSets} подх.<PlannedExerciseNumbers row={row} /></span>}
+  </li>)}</ol>;
+}
 
 export function WorkoutsPage() {
   const workouts = useQuery("/workouts");
@@ -12,16 +21,14 @@ export function WorkoutsPage() {
   const navigate = useNavigate();
   return <div className="sl-stack">
     <PageHeader title="Тренировки" />
-    <div><Button to="/dashboard/workouts/new">Создать тренировку</Button></div>
+    <div className="sl-row"><Button to="/dashboard/workouts/new">Создать тренировку</Button>
+      <Button variant="secondary" to="/dashboard/workouts/week">Составить неделю</Button></div>
     <QueryState query={workouts} />
     {workouts.data && (workouts.data.length ? <div className="sl-grid">{workouts.data.map((item) => (
       <Card className="sl-stack sl-compact" key={item.id}>
         <div className="sl-row sl-between"><h2>{item.title}</h2><Status>{item.workoutExercises.length} упр.</Status></div>
-        <details><summary>Состав тренировки</summary>
-          {item.description && <p className="sl-muted">{item.description}</p>}
-          <ol>{item.workoutExercises.map((row) => (
-          <li key={row.id}>{row.exercise.name} · {row.plannedSets} подх.<PlannedExerciseNumbers row={row} /></li>
-        ))}</ol></details>
+        {item.description && <p className="sl-muted">{item.description}</p>}
+        <WorkoutExerciseTiles exercises={item.workoutExercises.map((row) => ({ key: row.id, exercise: row.exercise, row }))} />
         <div className="sl-row"><Button variant="secondary" to={`/dashboard/workouts/${item.id}/edit`}>Редактировать</Button>
           <Button to={`/dashboard/calendar?plan=${item.id}`}>Назначить</Button></div>
       </Card>
@@ -32,8 +39,7 @@ export function WorkoutsPage() {
       <Card className="sl-tint sl-stack sl-compact" key={item.key}>
         <div className="sl-row sl-between"><h3>{item.title}</h3><Status>≈ {item.minutes} мин</Status></div>
         <p>{item.description}</p>
-        <p className="sl-muted">{item.exercises.map(({ name }) => name).join(" · ")}</p>
-        <details><summary>Почему эта программа</summary><ul>{item.reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul></details>
+        <WorkoutExerciseTiles exercises={item.exercises.map((exercise, index) => ({ key: index, exercise }))} />
         <div><Button disabled={action.busy} onClick={() => action.run(async () => {
           const copy = await trainingRequest(`/recommendations/${item.key}`, { method: "POST" });
           navigate(`/dashboard/workouts/${copy.id}/edit`);
@@ -47,9 +53,32 @@ let rowSequence = 0;
 const setKeys = (exercise) => [...exerciseMeasures(exercise.measurementType), "restSeconds"];
 const newSet = (values) => ({ ...values, key: ++rowSequence });
 
-function newRow(exercise) {
-  const values = Object.fromEntries(setKeys(exercise).map((key) => [key, measures[key].preset ?? ""]));
-  return { key: ++rowSequence, exercise, sets: [newSet(values)] };
+export function newRow(exercise, templates, history) {
+  const template = templates.find((item) => item.exercises.some(({ exerciseId }) => exerciseId === exercise.id));
+  const templateSets = template?.exercises.find(({ exerciseId }) => exerciseId === exercise.id)?.sets;
+  const previous = history.find(({ exerciseId }) => exerciseId === exercise.id)?.sets;
+  const source = templateSets?.length ? templateSets : previous;
+  const defaults = { reps: 8, durationSeconds: measures.durationSeconds.preset, restSeconds: measures.restSeconds.preset };
+  const keys = setKeys(exercise);
+  const usesHistory = templateSets?.some((set, index) => keys.some((key) => set[key] == null && previous?.[index]?.[key] != null));
+  const sets = (source?.length ? source : [{}]).map((set, index) => newSet(Object.fromEntries(
+    keys.map((key) => [key, set[key] ?? previous?.[index]?.[key] ?? defaults[key] ?? ""])
+  )));
+  const suggestion = templateSets?.length ? `Шаблон «${template.title}»${usesHistory ? " и последний результат" : ""}` :
+    previous?.length ? "Последняя выполненная тренировка" : "Стартовые значения";
+  return { key: ++rowSequence, exercise, sets, suggestion };
+}
+
+function suggestedTitle(rows) {
+  if (!rows.length) return "";
+  const groups = new Map();
+  for (const { exercise } of rows) {
+    for (const { muscleGroup } of exercise.muscleGroups ?? []) {
+      groups.set(muscleGroup.name, (groups.get(muscleGroup.name) ?? 0) + 1);
+    }
+  }
+  const focus = [...groups].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([name]) => name.toLocaleLowerCase("ru"));
+  return (`Тренировка · ${focus.join(" и ") || rows[0].exercise.name}`).slice(0, 150);
 }
 
 function editRow(row) {
@@ -59,7 +88,7 @@ function editRow(row) {
   };
 }
 
-function WorkoutSets({ exercise, sets, update }) {
+export function WorkoutSets({ exercise, sets, update }) {
   const keys = setKeys(exercise);
   return <div className="sl-set-rows" style={{ "--set-columns": keys.length }}>
     <div className="sl-set-row sl-set-header" aria-hidden="true">
@@ -83,13 +112,18 @@ function WorkoutSets({ exercise, sets, update }) {
   </div>;
 }
 
-export function WorkoutForm({ catalog, workout, initialExercise, onSave, onClose, children, submitLabel = "Сохранить тренировку" }) {
+export function WorkoutForm({
+  catalog, workout, initialExercises = [], templates = [], history = [], onSave, onClose, children,
+  submitLabel = "Сохранить тренировку"
+}) {
   const action = useAction();
-  const [title, setTitle] = useState(workout?.title ?? "");
+  const [customTitle, setTitle] = useState(workout?.title ?? null);
   const [description, setDescription] = useState(workout?.description ?? "");
   const [rows, setRows] = useState(() => workout ? workout.workoutExercises.map(editRow) :
-    initialExercise ? [newRow(initialExercise)] : []);
-  const [selected, setSelected] = useState("");
+    initialExercises.map((exercise) => newRow(exercise, templates, history)));
+  const [search, setSearch] = useState("");
+  const title = customTitle ?? suggestedTitle(rows);
+  const choices = catalog.filter(({ name }) => name.toLocaleLowerCase("ru").includes(search.trim().toLocaleLowerCase("ru")));
   function updateSets(rowKey, update) {
     setRows((current) => current.map((row) => row.key === rowKey ? { ...row, sets: update(row.sets) } : row));
   }
@@ -116,7 +150,7 @@ export function WorkoutForm({ catalog, workout, initialExercise, onSave, onClose
       <Field label="Описание"><textarea maxLength={2000} value={description} onChange={(event) => setDescription(event.target.value)} /></Field>
       {children}
     </Card>
-    {rows.map(({ key, exercise, sets }, index) => (
+    {rows.map(({ key, exercise, sets, suggestion }, index) => (
       <Card key={key} className="sl-stack">
         <div className="sl-row sl-between"><h3>{index + 1}. {exercise.name}</h3>
           <div className="sl-row">
@@ -125,19 +159,24 @@ export function WorkoutForm({ catalog, workout, initialExercise, onSave, onClose
             <Button variant="danger" onClick={() => setRows((current) => current.filter((item) => item.key !== key))}>Убрать</Button>
           </div>
         </div>
+        <div className="sl-exercise-set-preview"><ExercisePreview exercise={exercise} /></div>
+        {suggestion && <p className="sl-muted">Источник подсказки: {suggestion}</p>}
         <WorkoutSets exercise={exercise} sets={sets} update={(operation) => updateSets(key, operation)} />
       </Card>
     ))}
     <Card className="sl-stack sl-compact">
-      <Field label="Упражнение из каталога"><select value={selected} onChange={(event) => setSelected(event.target.value)}>
-        <option value="">Выберите упражнение</option>
-        {catalog.map((exercise) => <option key={exercise.id} value={exercise.id}>{exercise.name}</option>)}
-      </select></Field>
-      <div><Button variant="secondary" disabled={!selected || rows.length >= 30} onClick={() => {
-        const row = newRow(catalog.find((exercise) => exercise.id === selected));
-        setRows((current) => [...current, row]);
-        setSelected("");
-      }}>Добавить упражнение</Button></div>
+      <Field label="Упражнение из каталога" type="search" placeholder="Поиск по названию" value={search}
+        onChange={(event) => setSearch(event.target.value)} />
+      {rows.length >= 30 && <p className="sl-muted">В тренировке может быть до 30 упражнений.</p>}
+      {choices.length ? <ul className="sl-exercise-tiles">{choices.map((exercise) => <li key={exercise.id}>
+        <ExercisePreview exercise={exercise} />
+        <strong>{exercise.name}</strong>
+        <Button variant="secondary" disabled={rows.length >= 30} aria-label={`Добавить: ${exercise.name}`}
+          onClick={() => {
+            const row = newRow(exercise, templates, history);
+            setRows((current) => current.length < 30 ? [...current, row] : current);
+          }}>Добавить</Button>
+      </li>)}</ul> : <p className="sl-muted">Упражнения не найдены.</p>}
     </Card>
     <ErrorMessage message={action.error} />
     <div className="sl-actions"><Button onClick={onClose} variant="quiet">Назад</Button>
@@ -151,15 +190,23 @@ export function WorkoutEditorPage() {
   const [params] = useSearchParams();
   const catalog = useQuery("/catalog");
   const workouts = useQuery(workoutId ? "/workouts" : null);
+  const templates = useQuery("/recommendations");
+  const history = useQuery("/workouts/recent-sets");
   const existing = workouts.data?.find((item) => item.id === workoutId);
+  const exerciseIds = [...new Set(params.getAll("exercise"))].slice(0, 30);
+  const exercisesById = new Map(catalog.data?.exercises.map((item) => [item.id, item]));
+  const initialExercises = exerciseIds.map((id) => exercisesById.get(id)).filter(Boolean);
   return <div className="sl-stack">
     <PageHeader title={workoutId ? "Редактирование тренировки" : "Новая тренировка"} />
     <QueryState query={catalog} /><QueryState query={workouts} />
+    <QueryState query={templates} /><QueryState query={history} />
     {workoutId && workouts.data && !existing && <Empty title="Тренировка не найдена"><Button to="/dashboard/workouts">К тренировкам</Button></Empty>}
-    {catalog.data && (!workoutId || existing) && <WorkoutForm key={workoutId ?? params.get("exercise")} catalog={catalog.data.exercises}
+    {catalog.data && (templates.data || templates.error) && (history.data || history.error) &&
+      (!workoutId || existing) && <WorkoutForm key={workoutId ?? params.toString()} catalog={catalog.data.exercises}
+      templates={templates.data} history={history.data}
       workout={existing} onClose={() => navigate("/dashboard/workouts")} onSave={async (body) => {
         await trainingRequest(existing ? `/workouts/${existing.id}` : "/workouts", { method: existing ? "PUT" : "POST", body });
         navigate("/dashboard/workouts");
-      }} initialExercise={catalog.data.exercises.find((item) => item.id === params.get("exercise"))} />}
+      }} initialExercises={initialExercises} />}
   </div>;
 }

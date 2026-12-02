@@ -91,7 +91,7 @@ function measurements(userId, period = {}) {
   });
 }
 
-async function goalProgress(userId, calendar) {
+async function goalProgress(userId, calendar, includeVisuals = false) {
   const goals = await prisma.userGoal.findMany({
     where: { userId, status: { not: "archived" } }, include: goalInclude, orderBy: { createdAt: "desc" }
   });
@@ -111,22 +111,44 @@ async function goalProgress(userId, calendar) {
     const baseline = Number(goal.startValue ?? 0);
     let actual = 0;
     let unit = "трен.";
+    let points = [];
+    let week;
     if (goal.goalType === "weekly") {
       const lastDay = goal.targetDate && goal.targetDate < calendar.today ? goal.targetDate : calendar.today;
-      const weekStart = isoDay(new Date(lastDay.getTime() - ((lastDay.getUTCDay() + 6) % 7) * dayMs));
-      actual = sessions.filter((item) => inside(item.endedAt) && calendar.day(item.endedAt) >= weekStart).length;
+      const monday = lastDay.getTime() - ((lastDay.getUTCDay() + 6) % 7) * dayMs;
+      const buckets = new Map(Array.from({ length: 7 }, (_, index) => {
+        const date = isoDay(new Date(monday + index * dayMs));
+        return [date, { date, count: 0, inPeriod: date >= start && (!target || date <= target), future: date > isoDay(calendar.today) }];
+      }));
+      for (const { endedAt } of sessions) {
+        const bucket = buckets.get(calendar.day(endedAt));
+        if (bucket?.inPeriod && !bucket.future) {
+          bucket.count++;
+          actual++;
+        }
+      }
+      week = [...buckets.values()];
     } else if (goal.goalType === "metric") {
       unit = goal.metricType?.unit ?? "";
-      const latest = records.filter((item) => inside(item.recordedAt)).flatMap((item) => item.values)
-        .find((item) => item.metricTypeId === goal.metricTypeId);
-      actual = Number(latest?.value ?? goal.startValue ?? 0);
+      points = records.filter(({ recordedAt }) => inside(recordedAt)).flatMap(({ recordedAt, values }) =>
+        values.filter(({ metricTypeId }) => metricTypeId === goal.metricTypeId)
+          .map(({ value }) => ({ at: recordedAt, date: calendar.day(recordedAt), value: Number(value) })));
+      actual = points[0]?.value ?? baseline;
     } else if (goal.exercise) {
       const metric = recordFields[goal.exercise.measurementType];
       if (metric) {
         unit = metric.unit;
         for (const session of sessions.filter((item) => inside(item.endedAt))) {
+          let sessionBest = null;
           for (const exercise of session.sessionExercises.filter((item) => item.exerciseId === goal.exerciseId)) {
-            for (const set of exercise.setResults) actual = Math.max(actual, Number(set[metric.field] ?? 0));
+            for (const set of exercise.setResults) {
+              const value = set[metric.field];
+              if (value != null) sessionBest = Math.max(sessionBest ?? 0, Number(value));
+            }
+          }
+          if (sessionBest !== null) {
+            actual = Math.max(actual, sessionBest);
+            if (includeVisuals) points.push({ at: session.endedAt, date: calendar.day(session.endedAt), value: sessionBest });
           }
         }
       }
@@ -135,12 +157,13 @@ async function goalProgress(userId, calendar) {
     const percent = Math.min(100, Math.max(0, Math.floor(ratio * 100)));
     const state = start > isoDay(calendar.today) ? "upcoming" :
       percent === 100 ? "achieved" : target && target < isoDay(calendar.today) ? "expired" : "active";
-    return { ...goal, actual, unit, percent, state };
+    const visual = week ? { week } : { points: points.slice(0, 30).reverse(), totalPoints: points.length };
+    return { ...goal, actual, unit, percent, state, ...(includeVisuals && { visual }) };
   });
 }
 
 export function getGoals(userId, { timeZone }) {
-  return goalProgress(userId, dates(timeZone));
+  return goalProgress(userId, dates(timeZone), true);
 }
 
 function personalRecords(sessions, from) {
@@ -166,7 +189,7 @@ export async function getProgress(userId, period) {
   const [allSessions, records, goals] = await Promise.all([
     listCompleted(userId, { to: period.to }),
     measurements(userId, period),
-    goalProgress(userId, calendar)
+    goalProgress(userId, calendar, true)
   ]);
   const sessions = allSessions.filter((item) => !period.from || item.endedAt >= period.from).map(sessionSummary);
   const rows = new Map();
