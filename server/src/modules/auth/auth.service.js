@@ -20,6 +20,8 @@ export const publicUserSelect = {
   status: true
 };
 
+export const profileUserSelect = { ...publicUserSelect, sex: true, birthDate: true };
+
 function serializeUser(user) {
   return { ...user, id: user.id.toString() };
 }
@@ -37,6 +39,8 @@ export async function registerUser(input) {
       passwordHash,
       firstName: input.firstName,
       lastName: "",
+      sex: input.sex,
+      birthDate: input.birthDate,
       status: "onboarding"
     },
     select: publicUserSelect
@@ -126,10 +130,10 @@ export async function loginUser(input) {
   };
 }
 
-export async function getCurrentUser(userId) {
+export async function getCurrentUser(userId, select = publicUserSelect) {
   const user = await prisma.user.findFirst({
     where: { id: BigInt(userId), status: "active", deletedAt: null },
-    select: publicUserSelect
+    select
   });
 
   if (!user) {

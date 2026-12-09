@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useConfirm } from "../../components/Modal.jsx";
 import { useNavigate, useParams } from "react-router-dom";
 import { trainingRequest, useAction, useQuery } from "./api.js";
 import { formatDuration, formatMoment, formatNumber, optionalNumber } from "./values.js";
@@ -7,6 +8,7 @@ import { DeleteHistoryWorkout } from "./DeleteHistoryWorkout.jsx";
 import { exerciseMeasures, ExerciseTechnique, measures, plannedSetAt } from "./fields.jsx";
 import { MuscleLoadMap, SessionWeekRecommendations } from "./MuscleLoadPage.jsx";
 import { SessionMuscleLoad } from "./SessionMuscleLoad.jsx";
+import { suggestNextSet } from "./next-set.js";
 import { SessionExerciseMenu, SessionExerciseReplacement } from "./SessionExerciseOptions.jsx";
 import { Button, Card, Empty, ErrorMessage, Field, Options, PageHeader, QueryState, Status } from "./ui.jsx";
 
@@ -40,11 +42,29 @@ function CompletedExercise({ item }) {
   </Card>;
 }
 
-function SessionSets({ item, rows, previous, update, disabled, remove }) {
+function SessionSets({ item, rows, previous, update, disabled, remove, feeling, rest, restTarget }) {
   const keys = exerciseMeasures(item.exercise.measurementType);
   const plans = Array.from({ length: item.plannedSets }, (_, index) => plannedSetAt(item, index));
   const showRest = plans.some(({ restSeconds }) => restSeconds != null);
-  return <table className="sl-session-sets">
+  const next = plans.findIndex((_, index) => !rows?.[index + 1]?.completed) + 1;
+  const previousSet = (number) => previous?.find(({ setNumber }) => setNumber === number);
+  const lastPlan = plans[next - 2];
+  const lastRow = rows?.[next - 1];
+  const lastBaseline = previousSet(next - 1);
+  const nextPlan = plans[next - 1];
+  const nextBaseline = previousSet(next);
+  const suggested = next > 0 && keys.includes("reps") && rows?.[next]?.values?.reps == null &&
+    suggestNextSet({
+      target: { reps: nextPlan.reps ?? nextBaseline?.reps, weight: setValue(rows?.[next], nextPlan, nextBaseline, "weight") },
+      last: lastRow?.completed && {
+        reps: setValue(lastRow, lastPlan, lastBaseline, "reps"),
+        weight: setValue(lastRow, lastPlan, lastBaseline, "weight")
+      },
+      lastPlan: lastPlan && { reps: lastPlan.reps, weight: lastPlan.weight ?? lastBaseline?.weight },
+      previous: lastBaseline, feeling, rest, restTarget, maxReps: measures.reps.max
+    });
+  return <>
+  <table className="sl-session-sets">
     <caption className="sl-visually-hidden">Подходы: {item.exercise.name}</caption>
     <thead><tr>
       <th scope="col">№</th>
@@ -71,37 +91,69 @@ function SessionSets({ item, rows, previous, update, disabled, remove }) {
         })}
         {showRest && <td className="sl-muted">{plan.restSeconds ?? "–"}</td>}
         <td><input type="checkbox" aria-label={`Подход ${number} выполнен`} checked={Boolean(row?.completed)} disabled={disabled}
-          onChange={(event) => update(number, { completed: event.target.checked })} /></td>
+          onChange={(event) => {
+            const completed = event.target.checked;
+            update(number, { completed, completedAt: completed ? Date.now() : null });
+          }} /></td>
         {remove && <td><Button variant="quiet" aria-label={`Удалить подход ${number}`} disabled={disabled}
           onClick={() => remove(number)}>×</Button></td>}
       </tr>;
     })}</tbody>
-  </table>;
+  </table>
+  {suggested && <div className="sl-next-set">
+    <div>
+      <strong>Подход {next} · {nextPlan.reps ?? nextBaseline?.reps} → {suggested.reps} повт.</strong>
+      <p className="sl-muted">{suggested.reason}</p>
+    </div>
+    <Button variant="secondary" disabled={disabled}
+      onClick={() => update(next, { values: { ...rows?.[next]?.values, reps: String(suggested.reps) } })}>Применить</Button>
+  </div>}
+  </>;
 }
 
 function SessionForm({ initialSession }) {
   const navigate = useNavigate();
+  const showConfirmation = useConfirm();
   const action = useAction();
   const [session, setSession] = useState(initialSession);
   const [feeling, setFeeling] = useState("3");
   const [comment, setComment] = useState("");
   const [results, setResults] = useState({});
-  const [confirming, setConfirming] = useState(false);
   const [replacing, setReplacing] = useState(null);
   const [removingSet, setRemovingSet] = useState(null);
   const [editingExercise, setEditingExercise] = useState(null);
+  const [selectedMuscle, setSelectedMuscle] = useState(null);
+  const [now, setNow] = useState(Date.now);
   const previousByExercise = new Map(session.previousSets?.map(({ exerciseId, sets }) => [exerciseId, sets]));
   const load = new Map();
+  let latestSet = null;
   for (const item of session.sessionExercises) {
-    const actual = Object.values(results[item.id] ?? {}).filter(({ completed }) => completed).length;
+    const completed = Object.entries(results[item.id] ?? {}).filter(([, row]) => row.completed);
+    const actual = completed.length;
+    for (const [number, row] of completed) {
+      if (!latestSet || row.completedAt >= latestSet.at) {
+        latestSet = { at: row.completedAt, plannedRest: plannedSetAt(item, Number(number) - 1).restSeconds };
+      }
+    }
     for (const { muscleGroup } of item.exercise.muscleGroups) {
-      const group = load.get(muscleGroup.id) ?? { ...muscleGroup, planned: 0, actual: 0 };
+      const group = load.get(muscleGroup.id) ?? { ...muscleGroup, planned: 0, actual: 0, exercises: [] };
       group.planned += item.plannedSets;
       group.actual += actual;
+      group.exercises.push({ id: item.id, name: item.exercise.name, actual, remaining: item.plannedSets - actual });
       load.set(muscleGroup.id, group);
     }
   }
+  const restStarted = latestSet?.at;
+  const rest = restStarted == null ? null : Math.max(0, Math.floor((now - restStarted) / 1000));
+  const restTarget = latestSet?.plannedRest ?? 60;
+  const muscle = load.get(selectedMuscle);
+  useEffect(() => {
+    if (restStarted == null) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [restStarted]);
   function update(exerciseId, setNumber, change) {
+    if (change.completedAt != null) setNow(change.completedAt);
     setResults((current) => ({
       ...current,
       [exerciseId]: { ...current[exerciseId], [setNumber]: { ...current[exerciseId]?.[setNumber], ...change } }
@@ -112,8 +164,19 @@ function SessionForm({ initialSession }) {
     const rows = results[item.id] ?? {};
     const losesResults = (operation === "replace" || operation === "remove") ? Object.values(rows).some(changed) :
       operation === "removeSet" && changed(rows[details.setNumber]);
-    if (losesResults && !window.confirm(operation === "removeSet" ?
-      "Удалить подход и его введённые значения?" : "Введённые значения этого упражнения будут удалены. Продолжить?")) return;
+    if (losesResults) {
+      showConfirmation({
+        title: operation === "removeSet" ? "Удалить подход?" : "Изменить упражнение?",
+        message: operation === "removeSet" ? "Введённые значения этого подхода будут удалены." :
+          "Введённые значения этого упражнения будут удалены.",
+        label: operation === "removeSet" ? "Удалить подход" : "Продолжить",
+        onConfirm: () => applyExerciseChange(item, operation, details)
+      });
+      return;
+    }
+    applyExerciseChange(item, operation, details);
+  }
+  function applyExerciseChange(item, operation, details) {
     setEditingExercise(item.id);
     action.run(async () => {
       const next = await trainingRequest(`/sessions/${session.id}/exercises/${item.id}`, {
@@ -162,10 +225,22 @@ function SessionForm({ initialSession }) {
     });
   }
   return <form className="sl-form" onSubmit={finish}>
-    <p className="sl-muted">Проверьте значения и отметьте выполненные подходы.</p>
+    <Card className="sl-row sl-between">
+      <Field label="Самочувствие сейчас"><Options options={feelings} value={feeling} onChange={(event) => setFeeling(event.target.value)} /></Field>
+      <p className="sl-muted">{rest == null ? "Отметьте выполненный подход, чтобы начать отсчёт отдыха." :
+        <>После последнего подхода <strong>{formatDuration(rest)}</strong> · ориентир {formatDuration(restTarget)}</>}</p>
+    </Card>
     <Card className="sl-stack sl-compact">
       <h2>Карта нагрузки тренировки</h2>
-      <MuscleLoadMap groups={[...load.values()]} />
+      <MuscleLoadMap groups={[...load.values()]} selectedId={muscle?.id} onSelect={setSelectedMuscle} />
+      {muscle && <section className="sl-session-muscle-detail" aria-live="polite">
+        <h3>{muscle.name}</h3>
+        <ul className="sl-load-comparison">
+          {muscle.exercises.map(({ id, name, actual, remaining }) => <li key={id}><div>
+            <strong>{name}</strong><span>Выполнено {actual} · осталось {remaining} подх.</span>
+          </div></li>)}
+        </ul>
+      </section>}
       <SessionWeekRecommendations />
     </Card>
     {session.sessionExercises.map((item) => <Card key={item.id} className="sl-stack sl-compact">
@@ -180,7 +255,7 @@ function SessionForm({ initialSession }) {
         </div></div>
       <details><summary>Техника выполнения</summary><ExerciseTechnique exercise={item.exercise} /></details>
       <SessionSets item={item} rows={results[item.id]} previous={previousByExercise.get(item.exerciseId)}
-        disabled={action.busy} update={(number, change) => update(item.id, number, change)}
+        feeling={feeling} rest={rest} restTarget={restTarget} disabled={action.busy} update={(number, change) => update(item.id, number, change)}
         remove={removingSet === item.id ? (setNumber) => changeExercise(item, "removeSet", { setNumber }) : undefined} />
       {removingSet === item.id && <div><Button variant="quiet" onClick={() => setRemovingSet(null)}>Готово</Button></div>}
       {replacing === item.id && <SessionExerciseReplacement exercise={item.exercise} busy={action.busy}
@@ -190,17 +265,17 @@ function SessionForm({ initialSession }) {
     </Card>)}
     <Card className="sl-form">
       <h2>Итоги тренировки</h2>
-      <Field label="Самочувствие"><Options options={feelings} value={feeling} onChange={(event) => setFeeling(event.target.value)} /></Field>
       <Field label="Комментарий"><textarea value={comment} maxLength={2000} onChange={(event) => setComment(event.target.value)} /></Field>
       {!editingExercise && <ErrorMessage message={action.error} />}
-      {confirming ? <div className="sl-stack sl-compact">
-        <p>Отменить тренировку? Введённые результаты будут потеряны.</p>
-        <div className="sl-row"><Button variant="danger" disabled={action.busy} onClick={cancel}>Да, отменить тренировку</Button>
-          <Button variant="quiet" onClick={() => setConfirming(false)}>Продолжить заполнение</Button></div>
-      </div> : <div className="sl-actions">
-        <Button variant="danger" disabled={action.busy} onClick={() => setConfirming(true)}>Отменить тренировку</Button>
+      <div className="sl-actions">
+        <Button variant="danger" disabled={action.busy} onClick={() => showConfirmation({
+          title: "Отменить тренировку?",
+          message: "Введённые результаты будут потеряны.",
+          label: "Отменить тренировку",
+          onConfirm: cancel
+        })}>Отменить тренировку</Button>
         <Button type="submit" disabled={action.busy}>Завершить тренировку</Button>
-      </div>}
+      </div>
     </Card>
   </form>;
 }

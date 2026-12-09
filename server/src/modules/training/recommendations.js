@@ -18,9 +18,12 @@ export async function recommendations(userId, db = prisma, { forWeek = false } =
     })
   ]);
   const experience = profile?.experienceLevel ?? "beginner";
+  const location = profile?.trainingLocation;
+  const types = profile?.trainingTypes ?? [];
   const available = options.filter((item) => (
     levels.indexOf(item.level) <= levels.indexOf(experience) &&
-    (item.location === "both" || profile?.trainingLocation === "both" || item.location === profile?.trainingLocation) &&
+    (item.location === "both" || location === "both" || item.location === location) &&
+    (!types.length || types.includes(item.type)) &&
     item.minutes <= (profile?.preferredDurationMinutes ?? 45)
   ));
   if (!available.length) return [];
@@ -48,23 +51,25 @@ export async function recommendations(userId, db = prisma, { forWeek = false } =
   const ranked = available.map(({ exercises, ...item }) => {
     const { attempts, completed } = stats.get(item.key);
     const goalMatches = item.goals.includes(profile?.primaryGoal ?? "fitness");
-    const typeMatches = profile?.trainingTypes.includes(item.type);
     const levelMatches = item.level === experience;
     const muscleGroupIds = [...new Set(exercises.flatMap(({ exercise }) => exercise.muscleGroups.map(({ muscleGroupId }) => muscleGroupId)))];
     const matchedMuscles = (profile?.targetMuscleGroupIds ?? []).filter((id) => muscleGroupIds.includes(id)).length;
-    const score = (forWeek ? matchedMuscles * 4 : 0) + Number(goalMatches) * 3 + Number(Boolean(typeMatches)) * 2
+    const score = (forWeek ? matchedMuscles * 4 : 0) + Number(goalMatches) * 3
       + (levelMatches ? 0.75 : 0)
       - Math.abs((profile?.preferredSessionsPerWeek ?? 3) - item.weekly) * 0.25
       + (attempts >= 5 ? completed / attempts * 2 : 0);
     const reasons = ["Подходит по месту, опыту и доступному времени"];
     if (goalMatches) reasons.push("Соответствует основной цели");
     if (levelMatches) reasons.push("Соответствует уровню подготовки");
-    if (typeMatches) reasons.push("Совпадает с выбранным типом тренировок");
+    if (types.length) reasons.push("Совпадает с выбранным типом тренировок");
     if (attempts >= 5) reasons.push(`В группе с сопоставимым опытом завершено ${completed} из ${attempts} начатых занятий`);
     return { ...item, exercises: exercises.map(({ exerciseId, exercise, sets }) => ({
       exerciseId, name: exercise.name, media: exercise.media, sets
     })), reasons, score };
-  }).sort((a, b) => b.score - a.score || a.minutes - b.minutes);
+  }).sort((a, b) => {
+    const venuePriority = location === "both" ? 0 : Number(b.location === location) - Number(a.location === location);
+    return venuePriority || b.score - a.score || a.minutes - b.minutes;
+  });
   return (forWeek ? ranked : ranked.slice(0, 4)).map(({ score, ...item }) => item);
 }
 

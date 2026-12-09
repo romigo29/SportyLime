@@ -1,0 +1,28 @@
+.dialog {
+  box-sizing: border-box;
+  width: min(29rem, calc(100% - 2rem));
+  max-height: calc(100% - 2rem);
+  padding: clamp(1.15rem, 4vw, 1.65rem);
+  border: 1px solid #dce6d8;
+  border-radius: 1rem;
+  background: #fff;
+  color: var(--color-ink);
+  box-shadow: 0 1rem 3rem #14281840;
+}
+.dialog::backdrop { background: #14281880; }
+.dialog h2 { margin: 0; font-size: 1.25rem; }
+.dialog p { margin: 0.65rem 0 1.2rem; line-height: 1.5; overflow-wrap: anywhere; }
+.actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 0.5rem; }
+.actions button {
+  min-height: 2.65rem;
+  padding: 0.45rem 0.9rem;
+  border: 1px solid transparent;
+  border-radius: 0.65rem;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.actions button:focus-visible { outline: 2px solid #347625; outline-offset: 3px; }
+.actions .secondary { border-color: #bac9b6; background: #fff; color: #23421e; }
+.primary { background: #347625; color: #fff; }
+.danger { background: #a12929; color: #fff; }

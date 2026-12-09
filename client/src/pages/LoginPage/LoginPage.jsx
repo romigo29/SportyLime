@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ErrorMessage } from "../../components/Modal.jsx";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { AuthLayout } from "../../components/AuthLayout/AuthLayout.jsx";
 import { FormField } from "../../components/FormField/FormField.jsx";
@@ -54,7 +55,7 @@ export function LoginPage() {
           <label className={styles.checkbox}><input name="rememberMe" type="checkbox" checked={form.rememberMe} onChange={change} />Запомнить меня</label>
           <a className={styles.textLink} href="mailto:support@sportylime.local">Забыли пароль?</a>
         </div>
-        {error && <p className={styles.formError} role="alert">{error}</p>}
+        <ErrorMessage message={error} />
         <button className={styles.submit} type="submit" disabled={isSubmitting}>{isSubmitting ? "Входим…" : "Войти"}</button>
       </form>
       <p className={styles.switch}>Нет аккаунта? <Link to="/register">Зарегистрироваться</Link></p>

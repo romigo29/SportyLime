@@ -15,10 +15,19 @@ export const password = z
   .regex(/[a-zа-яё]/i, "Добавьте в пароль букву")
   .regex(/\d/, "Добавьте в пароль цифру");
 
+export const demographicFields = {
+  sex: z.enum(["male", "female"], { error: "Укажите пол" }).nullish(),
+  birthDate: z.iso.date({ error: "Укажите корректную дату рождения" })
+    .refine((value) => value >= "0001-01-01" && value <= new Date().toISOString().slice(0, 10),
+      "Укажите дату рождения не позднее сегодняшней")
+    .transform((value) => new Date(value)).nullish()
+};
+
 export const registerSchema = z.object({
   firstName: z.string().trim().min(2, "Введите имя").max(100, "Имя слишком длинное"),
   email,
-  password
+  password,
+  ...demographicFields
 });
 
 export const loginSchema = z.object({

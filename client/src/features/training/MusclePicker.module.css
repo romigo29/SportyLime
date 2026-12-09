@@ -13,6 +13,8 @@
 .region[data-load="1"] { fill: #acd29d; }
 .region[data-load="2"] { fill: #70a95d; }
 .region[data-load="3"] { fill: #357a25; }
+.region[data-load][data-selected="true"] { stroke: #163f12; stroke-width: 3; }
+.region[data-load][data-selected]:hover { stroke: #357a25; stroke-width: 2.5; }
 .labels { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.4rem; margin-top: 0.85rem; }
 .labels button { appearance: none; padding: 0.45rem 0.7rem; min-height: 2.5rem; border: 1px solid #afbea8; border-radius: 1rem; background: #fff; color: #23421e; cursor: pointer; }
 .labels button[aria-pressed="true"] { background: #e2f2dc; border-color: #357a25; font-weight: 750; }

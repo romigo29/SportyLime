@@ -76,3 +76,8 @@ docker compose --profile ai exec -T ollama ollama run qwen3-vl:4b-instruct "Repl
 `docker compose exec api node prisma/promote-admin.js user@example.com`.
 После обновления страницы в боковом меню появится «Управление».
 
+
+
+## Иллюстрации упражнений
+
+Иллюстрация «Гребля на тренажёре». [Exercise data by RepDB (repdb.co)](https://repdb.co/).

@@ -40,7 +40,7 @@ services:
       PORT: 3000
       DATABASE_URL: postgresql://${POSTGRES_USER:-fitness_user}:${POSTGRES_PASSWORD:-fitness_password}@db:5432/${POSTGRES_DB:-fitness_app}?schema=public
       JWT_SECRET: ${JWT_SECRET:-local_development_secret}
-      CORS_ORIGIN: http://localhost:${APP_PORT:-8080}
+      CORS_ORIGIN: https://localhost:8443
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434}
       OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3-vl:4b-instruct}
       OLLAMA_TIMEOUT_MS: ${OLLAMA_TIMEOUT_MS:-240000}
@@ -84,7 +84,10 @@ services:
         VITE_API_URL: /api
     restart: unless-stopped
     ports:
-      - "${APP_PORT:-8080}:80"
+      - "127.0.0.1:${APP_PORT:-8080}:80"
+      - "127.0.0.1:8443:443"
+    volumes:
+      - ./nginx/tls:/etc/nginx/tls:ro
     depends_on:
       api:
         condition: service_healthy

@@ -1,8 +1,10 @@
 import { useState } from "react";
+import { ErrorMessage } from "../../components/Modal.jsx";
 import { Link, useNavigate } from "react-router-dom";
 import { AuthLayout } from "../../components/AuthLayout/AuthLayout.jsx";
 import { FormField } from "../../components/FormField/FormField.jsx";
 import { useAuth } from "../../features/auth/AuthContext.jsx";
+import { demographicFormValues, demographicPayload, latestBirthDate, sexOptions } from "../../features/auth/demographics.js";
 import styles from "../../styles/AuthForm.module.css";
 
 function EyeIcon({ visible }) {
@@ -16,7 +18,7 @@ function EyeIcon({ visible }) {
 export function RegisterPage() {
   const navigate = useNavigate();
   const { register } = useAuth();
-  const [form, setForm] = useState({ firstName: "", email: "", password: "", confirmPassword: "" });
+  const [form, setForm] = useState({ firstName: "", email: "", password: "", confirmPassword: "", ...demographicFormValues() });
   const [visiblePassword, setVisiblePassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -36,7 +38,7 @@ export function RegisterPage() {
     setIsSubmitting(true);
     setError("");
     try {
-      await register({ firstName: form.firstName, email: form.email, password: form.password });
+      await register({ firstName: form.firstName, email: form.email, password: form.password, ...demographicPayload(form) });
       navigate("/setup-profile");
     } catch (requestError) {
       setError(requestError.message);
@@ -57,9 +59,16 @@ export function RegisterPage() {
       <form className={styles.form} onSubmit={submit} noValidate>
         <FormField id="firstName" name="firstName" icon="user" label="Имя" placeholder="Алексей" autoComplete="given-name" value={form.firstName} onChange={change} required />
         <FormField id="registerEmail" name="email" type="email" icon="email" label="Email" placeholder="name@example.com" autoComplete="email" value={form.email} onChange={change} required />
+        <div className={styles.demographics}>
+          <FormField id="registerSex" name="sex" icon="user" label="Пол" value={form.sex} onChange={change}>
+            {Object.entries(sexOptions).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </FormField>
+          <FormField id="registerBirthDate" name="birthDate" type="date" icon="clock" label="Дата рождения"
+            autoComplete="bday" min="0001-01-01" max={latestBirthDate()} value={form.birthDate} onChange={change} />
+        </div>
         <FormField id="registerPassword" name="password" type={visiblePassword ? "text" : "password"} icon="lock" label="Пароль" placeholder="Не менее 8 символов" autoComplete="new-password" value={form.password} onChange={change} suffix={passwordButton(visiblePassword ? "Скрыть пароль" : "Показать пароль")} required />
         <FormField id="confirmPassword" name="confirmPassword" type={visiblePassword ? "text" : "password"} icon="lock" label="Подтвердите пароль" placeholder="Повторите пароль" autoComplete="new-password" value={form.confirmPassword} onChange={change} suffix={passwordButton(visiblePassword ? "Скрыть пароль" : "Показать пароль")} required />
-        {error && <p className={styles.formError} role="alert">{error}</p>}
+        <ErrorMessage message={error} />
         <button className={styles.submit} type="submit" disabled={isSubmitting}>{isSubmitting ? "Создаём аккаунт…" : "Зарегистрироваться"}</button>
       </form>
       <p className={styles.switch}>Уже есть аккаунт? <Link to="/login">Войти</Link></p>

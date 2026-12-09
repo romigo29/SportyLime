@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useConfirm } from "../../components/Modal.jsx";
 import { useSearchParams } from "react-router-dom";
 import { trainingRequest, useAction, useQuery } from "./api.js";
 import { GoalVisualization } from "./GoalVisualization.jsx";
@@ -86,6 +87,7 @@ function GoalForm({ item, catalog, close, reload }) {
 }
 
 export function GoalsPage() {
+  const showConfirmation = useConfirm();
   const [params] = useSearchParams();
   const goals = useQuery(`/goals?${zoneQuery}`);
   const [editing, setEditing] = useState(params.has("new") ? "new" : null);
@@ -102,10 +104,15 @@ export function GoalsPage() {
       <GoalCard key={goal.id} goal={goal}><div className="sl-row">
         <Button variant="secondary" onClick={() => setEditing(goal)}>Редактировать</Button>
         <Button variant="danger" disabled={action.busy} onClick={() => {
-          if (window.confirm(`Убрать цель «${goal.title}»?`)) action.run(async () => {
-            await trainingRequest(`/goals/${goal.id}`, { method: "DELETE" });
-            if (editing?.id === goal.id) setEditing(null);
-            goals.reload();
+          showConfirmation({
+            title: "Убрать цель?",
+            message: goal.title,
+            label: "Убрать цель",
+            onConfirm: () => action.run(async () => {
+              await trainingRequest(`/goals/${goal.id}`, { method: "DELETE" });
+              if (editing?.id === goal.id) setEditing(null);
+              goals.reload();
+            })
           });
         }}>Убрать цель</Button>
       </div></GoalCard>

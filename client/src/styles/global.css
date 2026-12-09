@@ -45,3 +45,15 @@ svg {
   display: block;
 }
 
+
+:root,
+body {
+  font-family: "Onest", system-ui, sans-serif;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}

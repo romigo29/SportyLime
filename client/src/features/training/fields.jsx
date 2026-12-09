@@ -1,5 +1,5 @@
 import { formatNumber } from "./values.js";
-import { Field, Options } from "./ui.jsx";
+import { Field } from "./ui.jsx";
 
 export const levels = { beginner: "Новичок", intermediate: "Базовый", advanced: "Опытный" };
 export const locations = { home: "Дома", gym: "В зале", both: "Дома и в зале" };
@@ -10,38 +10,6 @@ export const profileDefaults = {
   experienceLevel: "beginner", trainingLocation: "home", preferredSessionsPerWeek: 3,
   preferredDurationMinutes: 45, primaryGoal: "fitness", trainingTypes: [], heightCm: ""
 };
-
-export function ProfilePreferences({ value, change }) {
-  return <>
-    <div className="sl-fields">
-      <Field label="Опыт тренировок"><Options options={levels} value={value.experienceLevel} onChange={(event) => change("experienceLevel", event.target.value)} /></Field>
-      <Field label="Место тренировок"><Options options={locations} value={value.trainingLocation} onChange={(event) => change("trainingLocation", event.target.value)} /></Field>
-      <Field label="Основная цель"><Options options={primaryGoals} value={value.primaryGoal} onChange={(event) => change("primaryGoal", event.target.value)} /></Field>
-    </div>
-    <fieldset className="sl-fieldset"><legend>Предпочитаемые типы тренировок</legend>
-      <div className="sl-row">{Object.entries(trainingTypes).map(([key, label]) => <label className="sl-check" key={key}>
-        <input type="checkbox" checked={value.trainingTypes.includes(key)} onChange={(event) => change("trainingTypes",
-          event.target.checked ? [...value.trainingTypes, key] : value.trainingTypes.filter((type) => type !== key)
-        )} />{label}
-      </label>)}</div>
-    </fieldset>
-  </>;
-}
-
-export function ProfileLimits({ value, change, onboarding = false }) {
-  return <div className="sl-fields">
-    <Field type="number" min="15" max="180" required label="Доступное время, мин" value={value.preferredDurationMinutes} onChange={(event) => change("preferredDurationMinutes", event.target.value)} />
-    <Field type="number" min="1" max="7" required label="Тренировок в неделю" value={value.preferredSessionsPerWeek} onChange={(event) => change("preferredSessionsPerWeek", event.target.value)} />
-    <ProfileMeasurements value={value} change={change} onboarding={onboarding} />
-  </div>;
-}
-
-export function ProfileMeasurements({ value, change, onboarding = false }) {
-  return <>
-    <Field type="number" min="50" max="270" label="Рост, см" value={value.heightCm ?? ""} onChange={(event) => change("heightCm", event.target.value)} />
-    {onboarding && <Field type="number" min="0.01" max="700" step="0.01" label="Вес, кг" value={value.weightKg ?? ""} onChange={(event) => change("weightKg", event.target.value)} />}
-  </>;
-}
 
 export const measures = {
   reps: { label: "Повторения", column: "Повт.", min: 1, max: 999, step: 1, required: true },

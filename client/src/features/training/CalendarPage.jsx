@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useConfirm } from "../../components/Modal.jsx";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { trainingRequest, useAction, useQuery } from "./api.js";
 import { changeDay, dateTimeInput, formatDate, formatMoment, localDate, periodQuery } from "./values.js";
@@ -47,6 +48,7 @@ function ScheduleForm({ workouts, selected, day, edit, afterSave }) {
 
 function CalendarItem({ item, open, afterChange }) {
   const navigate = useNavigate();
+  const showConfirmation = useConfirm();
   const action = useAction();
   const [editing, setEditing] = useState(false);
   const [status, tone] = getStatus(item);
@@ -58,9 +60,14 @@ function CalendarItem({ item, open, afterChange }) {
     });
   }
   function cancel() {
-    if (window.confirm("Отменить запланированное занятие?")) action.run(async () => {
-      await trainingRequest(`/schedule/${item.id}`, { method: "DELETE" });
-      afterChange();
+    showConfirmation({
+      title: "Отменить занятие?",
+      message: item.workout.title,
+      label: "Отменить занятие",
+      onConfirm: () => action.run(async () => {
+        await trainingRequest(`/schedule/${item.id}`, { method: "DELETE" });
+        afterChange();
+      })
     });
   }
   return <Card className="sl-stack sl-compact">

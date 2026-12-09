@@ -1,5 +1,6 @@
 import { cloneElement, useId } from "react";
 import { Link } from "react-router-dom";
+import { ErrorMessage } from "../../components/Modal.jsx";
 import { formatNumber } from "./values.js";
 import "./training.css";
 
@@ -31,9 +32,7 @@ export function Options({ options, ...props }) {
   ))}</select>;
 }
 
-export function ErrorMessage({ message }) {
-  return message ? <p className="sl-error" role="alert">{message}</p> : null;
-}
+export { ErrorMessage };
 
 export function QueryState({ query }) {
   if (query.loading) return <p className="sl-muted" role="status">Загрузка…</p>;
@@ -57,7 +56,7 @@ export function ProgressBar({ value, label, orange = false }) {
   </div>;
 }
 
-export function BarChart({ points, unit, wholeNumbers = false }) {
+export function BarChart({ points, unit, wholeNumbers = false, showValues = false }) {
   const values = points.map((point) => point.value);
   const peak = Math.max(1, ...values);
   const max = wholeNumbers ? Math.ceil(peak / 4) * 4 : peak;
@@ -66,9 +65,13 @@ export function BarChart({ points, unit, wholeNumbers = false }) {
       {[1, 0.75, 0.5, 0.25, 0].map((value) => <span key={value}>{formatNumber(max * value)}</span>)}
     </div>
     <div className="sl-chart-bars" style={{ "--bars": points.length }}>
-      {points.map(({ label, value }, index) => (
-        <div key={index} className="sl-chart-column" aria-label={`${label}: ${formatNumber(value)} ${unit}`}>
-          <div className="sl-chart-track"><div style={{ height: `${value / max * 100}%` }} title={`${label}: ${formatNumber(value)} ${unit}`} /></div>
+      {points.map(({ label, detail = label, value }, index) => (
+        <div key={index} className="sl-chart-column" aria-label={`${detail}: ${formatNumber(value)} ${unit}`}>
+          <div className="sl-chart-track">
+            <div style={{ height: `${value / max * 100}%` }} title={`${detail}: ${formatNumber(value)} ${unit}`}>
+              {showValues && <span className="sl-chart-value" aria-hidden="true">{formatNumber(value)}</span>}
+            </div>
+          </div>
           <small>{label}</small>
         </div>
       ))}

@@ -41,7 +41,8 @@
   stroke-width: 1.8;
 }
 
-.control input {
+.control input,
+.control select {
   width: 100%;
   min-width: 0;
   border: 0;
@@ -55,7 +56,8 @@
   color: #818a83;
 }
 
-.control input:focus-visible {
+.control input:focus-visible,
+.control select:focus-visible {
   outline: none;
 }
 

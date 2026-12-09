@@ -3,6 +3,7 @@ import { trainingRequest, useAction, useQuery } from "./api.js";
 import { changeDay, dateTimeInput, formatDate, formatDuration, formatMoment, formatNumber, localDate, periodQuery } from "./values.js";
 import { GoalCard } from "./GoalsPage.jsx";
 import { DeleteHistoryWorkout } from "./DeleteHistoryWorkout.jsx";
+import { MeasurementFields } from "./MeasurementFields.jsx";
 import { SessionMuscleLoad } from "./SessionMuscleLoad.jsx";
 import { BarChart, Button, Card, Empty, ErrorMessage, Field, Options, PageHeader, QueryState } from "./ui.jsx";
 
@@ -68,9 +69,8 @@ function MeasurementForm({ types, close, reload }) {
     <form className="sl-form" onSubmit={submit}>
       <h2>Новый замер</h2>
       <Field label="Дата и время замера" type="datetime-local" required value={recordedAt} onChange={(event) => setDate(event.target.value)} />
-      <div className="sl-fields">{types.map(({ id, name, unit }) => <Field key={id} label={`${name}, ${unit}`} type="number"
-        min="0.01" max={unit === "%" ? 100 : 1000} step="0.01" value={values[id] ?? ""}
-        onChange={(event) => setValues((current) => ({ ...current, [id]: event.target.value }))} />)}</div>
+      <MeasurementFields types={types} values={values}
+        onChange={(id, value) => setValues((current) => ({ ...current, [id]: value }))} />
       <ErrorMessage message={action.error} />
       <div className="sl-actions"><Button variant="quiet" onClick={close}>Закрыть</Button>
         <Button type="submit" disabled={action.busy}>Сохранить замер</Button></div>

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { trainingRequest, useAction, useQuery } from "./api.js";
 import { ExercisePreview } from "./ExercisePreview.jsx";
+import { MusclePicker } from "./MusclePicker.jsx";
 import { optionalNumber } from "./values.js";
 import { ExerciseNumbers, exerciseMeasures, measures, PlannedExerciseNumbers, plannedSetAt } from "./fields.jsx";
 import { Button, Card, Empty, ErrorMessage, Field, PageHeader, QueryState, Status } from "./ui.jsx";
@@ -29,8 +30,14 @@ export function WorkoutsPage() {
         <div className="sl-row sl-between"><h2>{item.title}</h2><Status>{item.workoutExercises.length} упр.</Status></div>
         {item.description && <p className="sl-muted">{item.description}</p>}
         <WorkoutExerciseTiles exercises={item.workoutExercises.map((row) => ({ key: row.id, exercise: row.exercise, row }))} />
-        <div className="sl-row"><Button variant="secondary" to={`/dashboard/workouts/${item.id}/edit`}>Редактировать</Button>
-          <Button to={`/dashboard/calendar?plan=${item.id}`}>Назначить</Button></div>
+        <div className="sl-row">
+          <Button disabled={action.busy} onClick={() => action.run(async () => {
+            const session = await trainingRequest(`/workouts/${item.id}/start`, { method: "POST" });
+            navigate(`/dashboard/calendar/session/${session.id}`);
+          })}>Начать сейчас</Button>
+          <Button variant="secondary" to={`/dashboard/workouts/${item.id}/edit`}>Редактировать</Button>
+          <Button variant="secondary" to={`/dashboard/calendar?plan=${item.id}`}>Назначить</Button>
+        </div>
       </Card>
     ))}</div> : <Empty title="Своих тренировок пока нет"><p>Создайте тренировку или добавьте программу из подборки.</p></Empty>)}
     <h2 className="sl-section-title">Рекомендации</h2>
@@ -122,8 +129,14 @@ export function WorkoutForm({
   const [rows, setRows] = useState(() => workout ? workout.workoutExercises.map(editRow) :
     initialExercises.map((exercise) => newRow(exercise, templates, history)));
   const [search, setSearch] = useState("");
+  const [selectedMuscles, setSelectedMuscles] = useState([]);
   const title = customTitle ?? suggestedTitle(rows);
-  const choices = catalog.filter(({ name }) => name.toLocaleLowerCase("ru").includes(search.trim().toLocaleLowerCase("ru")));
+  const muscles = new Map(catalog.flatMap(({ muscleGroups }) =>
+    muscleGroups.map(({ muscleGroup }) => [muscleGroup.id, muscleGroup])));
+  const muscleOptions = [...muscles.values()].sort((a, b) => a.name.localeCompare(b.name, "ru"));
+  const searchTerm = search.trim().toLocaleLowerCase("ru");
+  const choices = catalog.filter(({ name, muscleGroups }) => name.toLocaleLowerCase("ru").includes(searchTerm) &&
+    (!selectedMuscles.length || muscleGroups.some(({ muscleGroup }) => selectedMuscles.includes(muscleGroup.id))));
   function updateSets(rowKey, update) {
     setRows((current) => current.map((row) => row.key === rowKey ? { ...row, sets: update(row.sets) } : row));
   }
@@ -167,6 +180,11 @@ export function WorkoutForm({
     <Card className="sl-stack sl-compact">
       <Field label="Упражнение из каталога" type="search" placeholder="Поиск по названию" value={search}
         onChange={(event) => setSearch(event.target.value)} />
+      {muscleOptions.length > 0 && <MusclePicker compact label="Фильтр по группам мышц" groups={muscleOptions}
+        selected={selectedMuscles} onChange={setSelectedMuscles} />}
+      {selectedMuscles.length > 0 && <div>
+        <Button variant="quiet" onClick={() => setSelectedMuscles([])}>Сбросить выбор мышц</Button>
+      </div>}
       {rows.length >= 30 && <p className="sl-muted">В тренировке может быть до 30 упражнений.</p>}
       {choices.length ? <ul className="sl-exercise-tiles">{choices.map((exercise) => <li key={exercise.id}>
         <ExercisePreview exercise={exercise} />

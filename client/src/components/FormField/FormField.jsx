@@ -8,13 +8,15 @@ const icons = {
   location: <><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z" /><circle cx="12" cy="10" r="2.5" /></>
 };
 
-export function FormField({ icon, id, label, error, suffix, ...inputProps }) {
+export function FormField({ icon, id, label, error, suffix, children, ...inputProps }) {
   return (
     <label className={styles.field} htmlFor={id}>
       <span className={styles.label}>{label}</span>
       <span className={`${styles.control} ${error ? styles.invalid : ""}`}>
         <svg viewBox="0 0 24 24" aria-hidden="true">{icons[icon]}</svg>
-        <input id={id} aria-invalid={Boolean(error)} {...inputProps} />
+        {children
+          ? <select id={id} aria-invalid={Boolean(error)} {...inputProps}>{children}</select>
+          : <input id={id} aria-invalid={Boolean(error)} {...inputProps} />}
         {suffix}
       </span>
       {error && <span className={styles.error}>{error}</span>}

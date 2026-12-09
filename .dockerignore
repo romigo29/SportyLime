@@ -3,6 +3,7 @@
 !client/**
 !nginx/
 !nginx/**
+nginx/tls/
 client/node_modules/
 client/dist/
 

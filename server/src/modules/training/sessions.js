@@ -35,17 +35,42 @@ export function startSession(userId, id) {
       throw httpError(409, "Это занятие уже завершено или отменено");
     }
     if (item.session) return db.workoutSession.findUnique({ where: { id: item.session.id }, include: sessionInclude });
-    if (!item.workout.workoutExercises.length) throw httpError(409, "Добавьте упражнения в программу");
+    return createSession(db, id, item.workout, new Date());
+  });
+}
 
-    // Snapshot the planned sets before a later edit can change this session.
-    const create = item.workout.workoutExercises.map(({ id, workoutId, exercise, plannedSetDetails, ...planned }) => ({
-      ...planned,
-      ...(plannedSetDetails && { plannedSetDetails })
-    }));
-    return db.workoutSession.create({
-      data: { scheduledWorkoutId: id, workoutTitle: item.workout.title, startedAt: new Date(), sessionExercises: { create } },
+function createSession(db, scheduledWorkoutId, workout, startedAt) {
+  if (!workout.workoutExercises.length) throw httpError(409, "Добавьте упражнения в программу");
+
+  // Snapshot the planned sets before a later edit can change this session.
+  const create = workout.workoutExercises.map(({ id, workoutId, exercise, plannedSetDetails, ...planned }) => ({
+    ...planned,
+    ...(plannedSetDetails && { plannedSetDetails })
+  }));
+  return db.workoutSession.create({
+    data: { scheduledWorkoutId, workoutTitle: workout.title, startedAt, sessionExercises: { create } },
+    include: sessionInclude
+  });
+}
+
+export function startWorkoutNow(userId, workoutId) {
+  return runSerializableTransaction(async (db) => {
+    const workout = await db.workout.findFirst({
+      where: { id: workoutId, userId, status: "active" },
+      include: { workoutExercises: { orderBy: { position: "asc" } } }
+    });
+    if (!workout) throw httpError(404, "Тренировка не найдена");
+
+    const active = await db.workoutSession.findFirst({
+      where: { status: "in_progress", scheduledWorkout: { workoutId, cancelledAt: null } },
+      orderBy: [{ startedAt: "desc" }, { id: "desc" }],
       include: sessionInclude
     });
+    if (active) return active;
+
+    const now = new Date();
+    const scheduled = await db.scheduledWorkout.create({ data: { workoutId, scheduledAt: now } });
+    return createSession(db, scheduled.id, workout, now);
   });
 }
 

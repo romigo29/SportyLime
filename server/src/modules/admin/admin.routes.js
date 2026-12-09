@@ -3,17 +3,20 @@ import { z } from "zod";
 import bcrypt from "bcryptjs";
 import { prisma, runSerializableTransaction } from "../../lib/prisma.js";
 import { endpoint, entityId, httpError, validate } from "../../lib/http.js";
-import { email, password, registerSchema } from "../auth/auth.schemas.js";
-import { publicUserSelect } from "../auth/auth.service.js";
+import { demographicFields, email, password, registerSchema } from "../auth/auth.schemas.js";
+import { profileUserSelect } from "../auth/auth.service.js";
 import { exerciseInclude } from "../training/catalog.js";
 import { id, measurementTypes, workoutTemplateSchema } from "../training/training.schemas.js";
 
 import { templateInclude } from "../training/recommendations.js";
 import { validateExercisePlan } from "../training/workouts.js";
+import { getDemographics } from "./demographics.js";
+import { activityFilters, getActivity } from "./activity.js";
 
 export const adminRouter = Router();
 
 const userSchema = z.object({
+  ...demographicFields,
   firstName: registerSchema.shape.firstName,
   lastName: z.string().trim().max(100),
   email,
@@ -43,7 +46,7 @@ const exerciseSchema = z.object({
 
 adminRouter.get("/", endpoint(async () => {
   const [users, exercises, muscleGroups, templates, workouts, completed, measurements] = await Promise.all([
-    prisma.user.findMany({ where: { deletedAt: null }, select: { ...publicUserSelect, failedLoginAttempts: true }, orderBy: { id: "desc" } }),
+    prisma.user.findMany({ where: { deletedAt: null }, select: { ...profileUserSelect, failedLoginAttempts: true }, orderBy: { id: "desc" } }),
     prisma.exercise.findMany({ where: { status: "active" }, include: exerciseInclude, orderBy: { name: "asc" } }),
     prisma.muscleGroup.findMany({ orderBy: { name: "asc" } }),
     prisma.workoutTemplate.findMany({ include: templateInclude, orderBy: [{ title: "asc" }, { key: "asc" }] }),
@@ -54,10 +57,13 @@ adminRouter.get("/", endpoint(async () => {
   return { users, exercises, muscleGroups, templates, stats: { workouts, completed, measurements } };
 }));
 
+adminRouter.get("/statistics/demographics", endpoint(getDemographics));
+adminRouter.get("/statistics/activity", endpoint((req) => getActivity(validate(activityFilters, req.query))));
+
 adminRouter.post("/users", endpoint(async (req) => {
   const { password: secret, ...data } = validate(userSchema, req.body);
   if (!secret) throw httpError(400, "Введите пароль нового пользователя");
-  return prisma.user.create({ data: { ...data, passwordHash: await bcrypt.hash(secret, 12) }, select: publicUserSelect });
+  return prisma.user.create({ data: { ...data, passwordHash: await bcrypt.hash(secret, 12) }, select: profileUserSelect });
 }, 201));
 
 adminRouter.put("/users/:id", endpoint(async (req) => {
@@ -67,7 +73,7 @@ adminRouter.put("/users/:id", endpoint(async (req) => {
     throw httpError(400, "Текущая учётная запись должна оставаться активным администратором");
   }
   if (secret) data.passwordHash = await bcrypt.hash(secret, 12);
-  return prisma.user.update({ where: { id: userId, deletedAt: null }, data, select: publicUserSelect });
+  return prisma.user.update({ where: { id: userId, deletedAt: null }, data, select: profileUserSelect });
 }));
 
 adminRouter.delete("/users/:id", endpoint(async (req) => {
@@ -76,7 +82,7 @@ adminRouter.delete("/users/:id", endpoint(async (req) => {
   return prisma.user.update({
     where: { id: userId, deletedAt: null },
     data: { deletedAt: new Date(), status: "blocked" },
-    select: publicUserSelect
+    select: profileUserSelect
   });
 }));
 

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { entityId } from "../../lib/http.js";
-import { email, profileSetupSchema, registerSchema } from "../auth/auth.schemas.js";
+import { demographicFields, email, profileSetupSchema, registerSchema } from "../auth/auth.schemas.js";
 
 export const id = z.string().transform(entityId);
 const dateTime = z.iso.datetime({ offset: true, error: "Укажите дату и время" }).transform((value) => new Date(value));
@@ -38,10 +38,28 @@ export function measurementMatches(type, values) {
     measurementFields.every((field) => allowedFields.includes(field) || values[field] === null);
 }
 
+export const bodyMeasurementNames = {
+  bicepsLeft: "Обхват левого бицепса",
+  bicepsRight: "Обхват правого бицепса",
+  chest: "Обхват груди",
+  waist: "Обхват талии",
+  back: "Обхват спины",
+  hips: "Обхват бедер",
+  quadricepsLeft: "Обхват левого квадрицепса",
+  quadricepsRight: "Обхват правого квадрицепса",
+  calvesLeft: "Обхват левой икры",
+  calvesRight: "Обхват правой икры"
+};
+
 export const profileSchema = profileSetupSchema.extend({
+  ...demographicFields,
   firstName: registerSchema.shape.firstName,
   lastName: z.string().trim().max(100, "Фамилия слишком длинная"),
-  email
+  email,
+  weightKg: amount(700, 0.01).nullish(),
+  bodyMeasurements: z.object(Object.fromEntries(
+    Object.keys(bodyMeasurementNames).map((key) => [key, amount(1000, 0.01).optional()])
+  )).optional()
 });
 
 const plannedSetsSchema = z.array(setValues.extend({ restSeconds })).min(1, "Добавьте хотя бы один подход").max(maxSets);
@@ -111,7 +129,7 @@ export const goalSchema = z.object({
 
 export const progressSchema = z.object({
   recordedAt: dateTime.default(() => new Date()),
-  values: z.array(z.object({ metricTypeId: id, value: amount(1000, 0.01) })).min(1, "Добавьте хотя бы один замер").max(10)
+  values: z.array(z.object({ metricTypeId: id, value: amount(1000, 0.01) })).min(1, "Добавьте хотя бы один замер").max(12)
 });
 
 export const periodSchema = z.object({

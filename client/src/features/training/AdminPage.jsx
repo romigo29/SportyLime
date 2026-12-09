@@ -1,10 +1,15 @@
 import { useState } from "react";
+import { useConfirm } from "../../components/Modal.jsx";
 import { Navigate, useParams } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext.jsx";
+import { demographicFormValues, demographicPayload, latestBirthDate, sexOptions } from "../auth/demographics.js";
 import { trainingRequest, useAction, useQuery } from "./api.js";
-import { levels, locations, measurementTypes, primaryGoals, trainingTypes } from "./fields.jsx";
+import { ExercisePreview } from "./ExercisePreview.jsx";
+import { ExerciseTechnique, levels, locations, measurementTypes, primaryGoals, trainingTypes } from "./fields.jsx";
 import { Button, Card, Empty, ErrorMessage, Field, Options, PageHeader, QueryState, Status } from "./ui.jsx";
 import { WorkoutForm } from "./WorkoutsPage.jsx";
+import { AdminDemographics } from "./AdminDemographics.jsx";
+import { AdminActivity } from "./AdminActivity.jsx";
 
 const roles = { client: "Клиент", admin: "Администратор" };
 const states = { active: "Активен", onboarding: "Настройка профиля", blocked: "Заблокирован" };
@@ -12,7 +17,7 @@ const states = { active: "Активен", onboarding: "Настройка пр�
 function UserForm({ item, onClose, onSave }) {
   const [form, setForm] = useState({
     firstName: item?.firstName ?? "", lastName: item?.lastName ?? "", email: item?.email ?? "",
-    role: item?.role ?? "client", status: item?.status ?? "onboarding", password: ""
+    role: item?.role ?? "client", status: item?.status ?? "onboarding", password: "", ...demographicFormValues(item)
   });
   const action = useAction();
   const change = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }));
@@ -20,7 +25,7 @@ function UserForm({ item, onClose, onSave }) {
     <form className="sl-form" onSubmit={(event) => {
       event.preventDefault();
       action.run(async () => {
-        const body = { ...form, password: form.password || undefined };
+        const body = { ...form, ...demographicPayload(form), password: form.password || undefined };
         const user = await trainingRequest(item ? `/admin/users/${item.id}` : "/admin/users", { method: item ? "PUT" : "POST", body });
         onSave(user);
       });
@@ -30,6 +35,9 @@ function UserForm({ item, onClose, onSave }) {
         <Field label="Имя" required maxLength={100} value={form.firstName} onChange={change("firstName")} />
         <Field label="Фамилия" maxLength={100} value={form.lastName} onChange={change("lastName")} />
         <Field label="Email" type="email" required value={form.email} onChange={change("email")} />
+        <Field label="Пол"><Options options={sexOptions} value={form.sex} onChange={change("sex")} /></Field>
+        <Field label="Дата рождения" type="date" min="0001-01-01" max={latestBirthDate()} value={form.birthDate}
+          onChange={change("birthDate")} />
         <Field label={item ? "Новый пароль" : "Пароль"} type="password" autoComplete="new-password" minLength={8} maxLength={72} required={!item} value={form.password} onChange={change("password")} />
         <Field label="Роль"><Options options={roles} value={form.role} onChange={change("role")} /></Field>
         <Field label="Статус"><Options options={states} value={form.status} onChange={change("status")} /></Field>
@@ -159,6 +167,7 @@ export function AdminPage() {
 }
 
 function AdminSection({ section }) {
+  const showConfirmation = useConfirm();
   const { user, setUser } = useAuth();
   const query = useQuery(user.role === "admin" ? "/admin" : null);
   const [editing, setEditing] = useState(null);
@@ -170,10 +179,12 @@ function AdminSection({ section }) {
     <QueryState query={query} />
     {data && <div className="sl-grid">
       {Object.entries({
-        "Пользователей": data.users.length, "Упражнений": data.exercises.length, "Программ": data.stats.workouts,
+        "Пользователей": data.users.length, "Упражнений": data.exercises.length, "Программы пользователей": data.stats.workouts,
         "Завершённых занятий": data.stats.completed, "Замеров": data.stats.measurements
       }).map(([label, value]) => <Card key={label} className="sl-tint"><h3>{label}</h3><strong className="sl-metric">{value}</strong></Card>)}
     </div>}
+    <AdminActivity />
+    <AdminDemographics />
   </div>;
   const close = () => setEditing(null);
   function afterSave(updated) {
@@ -200,20 +211,29 @@ function AdminSection({ section }) {
         <p className="sl-muted">{item.minutes} мин · {item.exercises.map(({ exercise }) => exercise.name).join(" · ")}</p>
         <div><Button variant="secondary" onClick={() => setEditing(item)}>Редактировать</Button></div>
       </Card>)}</div> : <div className="sl-grid">{data[section].map((item) => <Card key={item.id} className="sl-stack sl-compact">
+        {section === "exercises" && <ExercisePreview exercise={item} />}
         <div className="sl-row sl-between">
           <h3>{section === "users" ? `${item.firstName} ${item.lastName}` : item.name}</h3>
           <Status>{section === "users" ? roles[item.role] : levels[item.difficulty]}</Status>
         </div>
-        <p className="sl-muted">{section === "users" ? `${item.email} · ${states[item.status]} · Ошибок входа: ${item.failedLoginAttempts}` : item.description}</p>
+        {section === "users" ? (
+          <p className="sl-muted">{item.email} · {states[item.status]} · Ошибок входа: {item.failedLoginAttempts}</p>
+        ) : <>
+          <p className="sl-muted">{item.muscleGroups.map(({ muscleGroup }) => muscleGroup.name).join(", ") || measurementTypes[item.measurementType]}</p>
+          <details><summary>Техника выполнения</summary><ExerciseTechnique exercise={item} /></details>
+        </>}
         <div className="sl-row">
           <Button variant="secondary" onClick={() => setEditing(item)}>Редактировать</Button>
           {(section !== "users" || item.id !== user.id) && <Button variant="danger" disabled={action.busy} onClick={() => {
-            if (window.confirm(section === "users" ? `Удалить пользователя ${item.email}?` : `Убрать «${item.name}» из каталога?`)) {
-              action.run(async () => {
+            showConfirmation({
+              title: section === "users" ? "Удалить пользователя?" : "Убрать запись из каталога?",
+              message: section === "users" ? item.email : item.name,
+              label: section === "users" ? "Удалить пользователя" : "Убрать из каталога",
+              onConfirm: () => action.run(async () => {
                 await trainingRequest(`/admin/${section}/${item.id}`, { method: "DELETE" });
                 afterSave();
-              });
-            }
+              })
+            });
           }}>Удалить</Button>}
         </div>
       </Card>)}</div>}

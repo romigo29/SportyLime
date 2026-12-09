@@ -17,9 +17,9 @@ const views = [
   } }
 ];
 
-export function MuscleFigures({ regionProps, compact = false }) {
+export function MuscleFigures({ regionProps, compact = false, figures = views }) {
   return <div className={`${styles.figures} ${compact ? styles.compactFigures : ""}`} aria-hidden="true">
-    {views.map(({ label, regions }) => <figure key={label}>
+    {figures.map(({ label, regions }) => <figure key={label}>
       <svg viewBox="0 0 122 229">
         <ellipse cx="61" cy="23" rx="14" ry="18" className={styles.body} />
         <path d={body} className={styles.body} />
@@ -27,19 +27,19 @@ export function MuscleFigures({ regionProps, compact = false }) {
           <path key={name} d={path} className={styles.region} {...regionProps(name)}><title>{name}</title></path>
         )}
       </svg>
-      <figcaption>{label}</figcaption>
+      {label && <figcaption>{label}</figcaption>}
     </figure>)}
   </div>;
 }
 
-export function MusclePicker({ groups, selected, onChange }) {
+export function MusclePicker({ groups, selected, onChange, label = "Целевые группы мышц", compact = false }) {
   const byName = new Map(groups.map((group) => [group.name, group]));
   function toggle(id) {
     onChange(selected.includes(id) ? selected.filter((item) => item !== id) : [...selected, id]);
   }
   return <fieldset className={styles.picker}>
-    <legend>Целевые группы мышц</legend>
-    <MuscleFigures regionProps={(name) => {
+    <legend>{label}</legend>
+    <MuscleFigures compact={compact} regionProps={(name) => {
       const group = byName.get(name);
       return group ? { "data-selected": selected.includes(group.id), onClick: () => toggle(group.id) } : {};
     }} />

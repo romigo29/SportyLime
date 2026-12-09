@@ -9,7 +9,8 @@ import { adoptRecommendation, recommendations } from "./recommendations.js";
 import { archiveGoal, getDashboard, getGoals, getProgress, history, saveGoal, saveMeasurement } from "./progress.js";
 import { changeSchedule, createSchedule, listSchedule } from "./schedule.js";
 import { decideMuscleLoad, getWeeklyMuscleLoad } from "./muscle-load.js";
-import { cancelSession, changeSessionExercise, deleteCompletedSession, finishSession, getSession, sessionMuscleLoad, startSession } from "./sessions.js";
+import { cancelSession, changeSessionExercise, deleteCompletedSession, finishSession, getSession, sessionMuscleLoad,
+  startSession, startWorkoutNow } from "./sessions.js";
 import { listWorkouts, recentExerciseSets, saveWorkout, saveWorkoutWeek } from "./workouts.js";
 import {
   goalSchema, loadDecisionSchema, loadWeekSchema, periodSchema, profileSchema, progressSchema, rescheduleSchema, scheduleSchema, sessionExerciseChangeSchema, sessionSchema, weekPlanSchema, workoutSchema
@@ -36,6 +37,7 @@ trainingRouter.get("/workouts/recent-sets", endpoint((req) => recentExerciseSets
 trainingRouter.get("/workouts/week", endpoint((req) => recommendations(req.userId, undefined, { forWeek: true })));
 trainingRouter.post("/workouts/week", endpoint((req) => saveWorkoutWeek(req.userId, body(weekPlanSchema, req).sessions), 201));
 trainingRouter.post("/workouts", endpoint((req) => saveWorkout(req.userId, body(workoutSchema, req)), 201));
+trainingRouter.post("/workouts/:id/start", endpoint((req) => startWorkoutNow(req.userId, paramId(req))));
 trainingRouter.put("/workouts/:id", endpoint((req) => saveWorkout(req.userId, body(workoutSchema, req), paramId(req))));
 
 trainingRouter.get("/schedule", endpoint((req) => listSchedule(req.userId, period(req))));

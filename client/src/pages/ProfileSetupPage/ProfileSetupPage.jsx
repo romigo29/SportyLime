@@ -3,12 +3,12 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { AuthLayout } from "../../components/AuthLayout/AuthLayout.jsx";
 import { onboardingRequest, useAuth } from "../../features/auth/AuthContext.jsx";
 import { useQuery } from "../../features/training/api.js";
-import { ExercisePreview } from "../../features/training/ExercisePreview.jsx";
 import { MusclePicker } from "../../features/training/MusclePicker.jsx";
-import { Button, QueryState } from "../../features/training/ui.jsx";
+import { ErrorMessage, QueryState } from "../../features/training/ui.jsx";
 import { optionalNumber } from "../../features/training/values.js";
 import { profileDefaults } from "../../features/training/fields.jsx";
-import { SetupPreferences, SetupRhythm } from "./ProfileSetupChoices.jsx";
+import { InteractiveProfilePreferences, InteractiveProfileRhythm, matchingProfileExercises, ProfileExerciseChoices,
+  ProfileMeasurements } from "../../features/training/InteractiveProfileFields.jsx";
 import styles from "./ProfileSetupPage.module.css";
 
 const steps = [
@@ -28,8 +28,7 @@ export function ProfileSetupPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
   const catalog = useQuery(step === 3 ? "/auth/catalog" : null, onboardingRequest);
-  const exercises = catalog.data?.exercises.filter((exercise) =>
-    exercise.muscleGroups.some(({ muscleGroup }) => muscles.includes(muscleGroup.id))) ?? [];
+  const exercises = matchingProfileExercises(catalog.data, muscles);
   const selectedExercises = chosen.filter((id) => exercises.some((exercise) => exercise.id === id));
 
   function select(name, value) {
@@ -73,12 +72,13 @@ export function ProfileSetupPage() {
       <form key={step} className={styles.form} onSubmit={finish}>
         {step === 1 ? (
           <>
-            <SetupPreferences value={form} change={select} />
+            <InteractiveProfilePreferences value={form} change={select} />
             <div className={styles.actions}><button className={styles.primary} type="submit">Продолжить →</button></div>
           </>
         ) : step === 2 ? (
           <>
-            <SetupRhythm value={form} change={select} />
+            <InteractiveProfileRhythm value={form} change={select} />
+            <ProfileMeasurements value={form} change={select} />
             <div className={styles.actions}>
               <button className={styles.secondary} type="button" onClick={() => navigate(-1)}>Назад</button>
               <button className={styles.primary} type="submit">Продолжить →</button>
@@ -89,24 +89,12 @@ export function ProfileSetupPage() {
             <QueryState query={catalog} />
             {catalog.data && <MusclePicker groups={catalog.data.muscleGroups} selected={muscles} onChange={(ids) => {
               setMuscles(ids);
-              setChosen((previous) => previous.filter((id) => catalog.data.exercises.some((exercise) => exercise.id === id &&
-                exercise.muscleGroups.some(({ muscleGroup }) => ids.includes(muscleGroup.id)))));
+              const matches = matchingProfileExercises(catalog.data, ids);
+              setChosen((previous) => previous.filter((id) => matches.some((exercise) => exercise.id === id)));
             }} />}
-            {muscles.length > 0 && <section className="sl-stack sl-compact">
-              <h2>Подходящие упражнения</h2>
-              {exercises.length ? <ul className="sl-exercise-tiles">{exercises.map((exercise) => {
-                const added = selectedExercises.includes(exercise.id);
-                return <li key={exercise.id}>
-                  <ExercisePreview exercise={exercise} />
-                  <strong>{exercise.name}</strong>
-                  <Button variant="secondary" aria-pressed={added} aria-label={`Включить в тренировку: ${exercise.name}`}
-                    disabled={isSubmitting || (!added && selectedExercises.length >= 30)}
-                    onClick={() => setChosen((previous) => added ? previous.filter((id) => id !== exercise.id) :
-                      [...previous, exercise.id])}>{added ? "Добавлено ✓" : "Добавить"}</Button>
-                </li>;
-              })}</ul> : <p className="sl-muted">Для выбранных групп пока нет упражнений.</p>}
-            </section>}
-            {error && <p className={styles.error} role="alert">{error}</p>}
+            {muscles.length > 0 && <ProfileExerciseChoices exercises={exercises} chosen={selectedExercises}
+              onChange={setChosen} disabled={isSubmitting} />}
+            <ErrorMessage message={error} />
             <div className={styles.actions}>
               <button className={styles.secondary} type="button" disabled={isSubmitting} onClick={() => navigate(-1)}>Назад</button>
               <button className={styles.primary} type="submit" disabled={isSubmitting}>{isSubmitting ? "Сохраняем…" :
