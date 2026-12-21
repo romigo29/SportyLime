@@ -44,6 +44,12 @@ services:
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434}
       OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3-vl:4b-instruct}
       OLLAMA_TIMEOUT_MS: ${OLLAMA_TIMEOUT_MS:-240000}
+      OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-5m}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      NVIDIA_API_KEY: ${NVIDIA_API_KEY:-}
+      GOOGLE_CALENDAR_CLIENT_ID: ${GOOGLE_CALENDAR_CLIENT_ID:-}
+      GOOGLE_CALENDAR_CLIENT_SECRET: ${GOOGLE_CALENDAR_CLIENT_SECRET:-}
+      GOOGLE_CALENDAR_TOKEN_KEY: ${GOOGLE_CALENDAR_TOKEN_KEY:-}
     depends_on:
       db:
         condition: service_healthy
@@ -59,20 +65,37 @@ services:
 
   ollama:
     image: ollama/ollama:0.40.19
-    profiles: [ai]
     restart: unless-stopped
     environment:
       OLLAMA_NO_CLOUD: "1"
       OLLAMA_NUM_PARALLEL: "1"
       OLLAMA_MAX_LOADED_MODELS: "1"
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3-vl:4b-instruct}
+      OLLAMA_CONTEXT_LENGTH: "4096"
+      OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-5m}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        ollama serve &
+        server_pid=$$!
+        (
+          export OLLAMA_HOST=127.0.0.1:11434
+          until ollama list >/dev/null 2>&1; do sleep 2; done
+          until ollama show "$$OLLAMA_MODEL" >/dev/null 2>&1 || ollama pull "$$OLLAMA_MODEL"; do sleep 15; done
+          echo "Recognition model available: $$OLLAMA_MODEL (loaded on demand)"
+        ) &
+        bootstrap_pid=$$!
+        trap 'kill "$$bootstrap_pid" "$$server_pid" 2>/dev/null || true' INT TERM
+        wait "$$server_pid"
     volumes:
       - ollama_data:/root/.ollama
     healthcheck:
-      test: ["CMD", "ollama", "list"]
-      interval: 5s
+      test: ["CMD-SHELL", "ollama show \"$${OLLAMA_MODEL}\" >/dev/null 2>&1"]
+      interval: 20s
       timeout: 5s
       retries: 12
-      start_period: 30s
+      start_period: 10m
     networks:
       - app_network
 

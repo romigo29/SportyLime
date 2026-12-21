@@ -12,6 +12,16 @@ export function changeDay(day, offset) {
   return localDate(date);
 }
 
+export function changeMonth(day, offset) {
+  const date = new Date(day + "T12:00");
+  const originalDay = date.getDate();
+  date.setDate(1);
+  date.setMonth(date.getMonth() + offset);
+  const lastDay = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
+  date.setDate(Math.min(originalDay, lastDay));
+  return localDate(date);
+}
+
 export function dateTimeInput(value = new Date()) {
   const date = new Date(value);
   const time = [date.getHours(), date.getMinutes()].map((part) => String(part).padStart(2, "0")).join(":");

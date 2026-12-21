@@ -378,6 +378,27 @@ test("T21 a measurement and training progress appear in the report", async () =>
   assert.ok(progress.personalRecords.some(({ id, value, date }) => id === exercise.id && value === 13 && date === session.endedAt));
 });
 
+test("Measurement history respects both period boundaries and account ownership", async () => {
+  const from = dateIn(-89 * day);
+  const to = dateIn(-day);
+  const values = [{ metricTypeId: metric.id, value: 81 }];
+  const add = (recordedAt, token = client.token) => request("/progress", {
+    token, method: "POST", status: 201, body: { recordedAt, values }
+  });
+  const [older, first, last, excluded, privateRecord] = await Promise.all([
+    add(dateIn(-100 * day)), add(from), add(dateIn(-2 * day)), add(to), add(dateIn(-2 * day), other.token)
+  ]);
+  const path = "/progress/measurements?" + new URLSearchParams({ from, to });
+  await request(path, { status: 401 });
+  const records = await request(path, { token: client.token });
+  assert.deepEqual(records.map(({ id }) => id), [last.id, first.id]);
+  assert.ok(records.every(({ values: items }) => items[0].metricType.unit === "кг"));
+  const wide = "/progress/measurements?" + new URLSearchParams({ from: dateIn(-365 * day), to });
+  const all = await request(wide, { token: client.token });
+  assert.ok(all.some(({ id }) => id === older.id));
+  assert.ok(all.every(({ id }) => id !== excluded.id && id !== privateRecord.id));
+});
+
 test("T22 weekly load compares plan and actual data and records a recommendation decision", async () => {
   const now = new Date();
   const monday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - ((now.getUTCDay() + 6) % 7)));

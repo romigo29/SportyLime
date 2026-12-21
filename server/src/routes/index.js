@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { prisma } from "../lib/prisma.js";
 import { authRouter } from "../modules/auth/auth.routes.js";
+import { googleCalendarRouter } from "../modules/google-calendar/google-calendar.routes.js";
 import { trainingRouter } from "../modules/training/training.routes.js";
 
 export const apiRouter = Router();
@@ -20,5 +21,6 @@ apiRouter.get("/health", async (req, res, next) => {
   }
 });
 
+apiRouter.use("/google-calendar", googleCalendarRouter);
 apiRouter.use(trainingRouter);
 

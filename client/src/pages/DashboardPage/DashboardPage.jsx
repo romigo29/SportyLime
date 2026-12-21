@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-do
 import { BrandLogo } from "../../components/BrandLogo/BrandLogo.jsx";
 import { useAuth } from "../../features/auth/AuthContext.jsx";
 import { useQuery } from "../../features/training/api.js";
+import { EquipmentRecognitionProvider } from "../../features/training/EquipmentRecognition.jsx";
 import { formatDate, formatMoment, formatNumber, localDate, zoneQuery } from "../../features/training/values.js";
 import { Button, Card, PageHeader, ProgressBar, QueryState, Status } from "../../features/training/ui.jsx";
 import styles from "./DashboardPage.module.css";
@@ -94,7 +95,9 @@ export function DashboardLayout() {
               <span>Предстоящих занятий нет</span>)}
           </div>}
         </div>
-        <Outlet />
+        <EquipmentRecognitionProvider key={user.id}>
+          <Outlet />
+        </EquipmentRecognitionProvider>
       </main>
     </div>
   );

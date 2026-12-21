@@ -243,26 +243,43 @@ function SessionForm({ initialSession }) {
       </section>}
       <SessionWeekRecommendations />
     </Card>
-    {session.sessionExercises.map((item) => <Card key={item.id} className="sl-stack sl-compact">
-      <div className="sl-session-exercise-header"><h2>{item.position}. {item.exercise.name}</h2>
-        <div className="sl-row"><Status>{item.plannedSets} подх.</Status>
-          <SessionExerciseMenu name={item.exercise.name} disabled={action.busy} canRemove={session.sessionExercises.length > 1}
-            canAddSet={item.plannedSets < 20} canRemoveSet={item.plannedSets > 1}
-            onReplace={() => { setReplacing(item.id); setRemovingSet(null); }}
-            onRemove={() => changeExercise(item, "remove")}
-            onAddSet={() => changeExercise(item, "addSet")}
-            onRemoveSet={() => { setRemovingSet(item.id); setReplacing(null); }} />
-        </div></div>
-      <details><summary>Техника выполнения</summary><ExerciseTechnique exercise={item.exercise} /></details>
-      <SessionSets item={item} rows={results[item.id]} previous={previousByExercise.get(item.exerciseId)}
-        feeling={feeling} rest={rest} restTarget={restTarget} disabled={action.busy} update={(number, change) => update(item.id, number, change)}
-        remove={removingSet === item.id ? (setNumber) => changeExercise(item, "removeSet", { setNumber }) : undefined} />
-      {removingSet === item.id && <div><Button variant="quiet" onClick={() => setRemovingSet(null)}>Готово</Button></div>}
-      {replacing === item.id && <SessionExerciseReplacement exercise={item.exercise} busy={action.busy}
-        onClose={() => setReplacing(null)} onReplace={(replacementId, equipmentKeys) =>
-          changeExercise(item, "replace", { replacementId, equipmentKeys })} />}
-      {editingExercise === item.id && <ErrorMessage message={action.error} />}
-    </Card>)}
+    <div className="sl-session-timeline">
+      {session.sessionExercises.map((item) => {
+        const completed = Object.values(results[item.id] ?? {}).filter((row) => row.completed).length;
+        const progress = Math.min(100, completed / item.plannedSets * 100);
+        const state = completed === item.plannedSets ? "complete" : completed > 0 ? "active" : "pending";
+        return <div className="sl-session-timeline-item" key={item.id}>
+          <div className="sl-session-timeline-rail" data-state={state} role="progressbar"
+            aria-label={`Прогресс: ${item.exercise.name}`} aria-valuemin={0} aria-valuemax={item.plannedSets}
+            aria-valuenow={completed} aria-valuetext={`${completed} из ${item.plannedSets} подходов`}>
+            <div className="sl-session-timeline-track" aria-hidden="true">
+              <div className="sl-session-timeline-fill" style={{ height: `${progress}%` }} />
+            </div>
+            <span className="sl-session-timeline-marker" aria-hidden="true">{state === "complete" ? "✓" : ""}</span>
+          </div>
+          <Card className="sl-stack sl-compact">
+            <div className="sl-session-exercise-header"><h2>{item.position}. {item.exercise.name}</h2>
+              <div className="sl-row"><Status tone={completed ? "green" : "gray"}>{completed}/{item.plannedSets} подх.</Status>
+                <SessionExerciseMenu name={item.exercise.name} disabled={action.busy} canRemove={session.sessionExercises.length > 1}
+                  canAddSet={item.plannedSets < 20} canRemoveSet={item.plannedSets > 1}
+                  onReplace={() => { setReplacing(item.id); setRemovingSet(null); }}
+                  onRemove={() => changeExercise(item, "remove")}
+                  onAddSet={() => changeExercise(item, "addSet")}
+                  onRemoveSet={() => { setRemovingSet(item.id); setReplacing(null); }} />
+              </div></div>
+            <details><summary>Техника выполнения</summary><ExerciseTechnique exercise={item.exercise} /></details>
+            <SessionSets item={item} rows={results[item.id]} previous={previousByExercise.get(item.exerciseId)}
+              feeling={feeling} rest={rest} restTarget={restTarget} disabled={action.busy} update={(number, change) => update(item.id, number, change)}
+              remove={removingSet === item.id ? (setNumber) => changeExercise(item, "removeSet", { setNumber }) : undefined} />
+            {removingSet === item.id && <div><Button variant="quiet" onClick={() => setRemovingSet(null)}>Готово</Button></div>}
+            {replacing === item.id && <SessionExerciseReplacement exercise={item.exercise} busy={action.busy}
+              onClose={() => setReplacing(null)} onReplace={(replacementId, equipmentKeys) =>
+                changeExercise(item, "replace", { replacementId, equipmentKeys })} />}
+            {editingExercise === item.id && <ErrorMessage message={action.error} />}
+          </Card>
+        </div>;
+      })}
+    </div>
     <Card className="sl-form">
       <h2>Итоги тренировки</h2>
       <Field label="Комментарий"><textarea value={comment} maxLength={2000} onChange={(event) => setComment(event.target.value)} /></Field>

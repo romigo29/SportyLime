@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { CardCarousel } from "./CardCarousel.jsx";
 import { trainingRequest, useAction, useQuery } from "./api.js";
 import { ExercisePreview } from "./ExercisePreview.jsx";
 import { MusclePicker } from "./MusclePicker.jsx";
@@ -25,7 +26,7 @@ export function WorkoutsPage() {
     <div className="sl-row"><Button to="/dashboard/workouts/new">Создать тренировку</Button>
       <Button variant="secondary" to="/dashboard/workouts/week">Составить неделю</Button></div>
     <QueryState query={workouts} />
-    {workouts.data && (workouts.data.length ? <div className="sl-grid">{workouts.data.map((item) => (
+    {workouts.data && (workouts.data.length ? <CardCarousel label="Мои тренировки">{workouts.data.map((item) => (
       <Card className="sl-stack sl-compact" key={item.id}>
         <div className="sl-row sl-between"><h2>{item.title}</h2><Status>{item.workoutExercises.length} упр.</Status></div>
         {item.description && <p className="sl-muted">{item.description}</p>}
@@ -39,10 +40,10 @@ export function WorkoutsPage() {
           <Button variant="secondary" to={`/dashboard/calendar?plan=${item.id}`}>Назначить</Button>
         </div>
       </Card>
-    ))}</div> : <Empty title="Своих тренировок пока нет"><p>Создайте тренировку или добавьте программу из подборки.</p></Empty>)}
+    ))}</CardCarousel> : <Empty title="Своих тренировок пока нет"><p>Создайте тренировку или добавьте программу из подборки.</p></Empty>)}
     <h2 className="sl-section-title">Рекомендации</h2>
     <QueryState query={recommended} /><ErrorMessage message={action.error} />
-    {recommended.data && (recommended.data.length ? <div className="sl-grid">{recommended.data.map((item) => (
+    {recommended.data && (recommended.data.length ? <CardCarousel label="Рекомендации">{recommended.data.map((item) => (
       <Card className="sl-tint sl-stack sl-compact" key={item.key}>
         <div className="sl-row sl-between"><h3>{item.title}</h3><Status>≈ {item.minutes} мин</Status></div>
         <p>{item.description}</p>
@@ -52,7 +53,7 @@ export function WorkoutsPage() {
           navigate(`/dashboard/workouts/${copy.id}/edit`);
         })}>Добавить к моим тренировкам</Button></div>
       </Card>
-    ))}</div> : <Empty title="Подходящих программ пока нет"><Button variant="secondary" to="/dashboard/profile">Проверить настройки профиля</Button></Empty>)}
+    ))}</CardCarousel> : <Empty title="Подходящих программ пока нет"><Button variant="secondary" to="/dashboard/profile">Проверить настройки профиля</Button></Empty>)}
   </div>;
 }
 

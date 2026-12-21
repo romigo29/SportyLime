@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { useLocation } from "react-router-dom";
 import styles from "./Modal.module.css";
 
-function Modal({ title, message, dismiss, confirmation }) {
+export function Modal({ title, message, dismiss, confirmation }) {
   const dialog = useRef(null);
   const titleId = useId();
   const messageId = useId();

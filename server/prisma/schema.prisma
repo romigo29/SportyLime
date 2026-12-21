@@ -26,8 +26,18 @@ model User {
   workouts        Workout[]
   progressRecords ProgressRecord[]
   loadDecisions   TrainingLoadDecision[]
+  googleCalendar  GoogleCalendarConnection?
 
   @@map("users")
+}
+
+model GoogleCalendarConnection {
+  userId       BigInt @id @map("user_id")
+  refreshToken String @map("refresh_token")
+  autoSync     Boolean @default(false) @map("auto_sync")
+  user         User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("google_calendar_connections")
 }
 
 model TrainingLoadDecision {
@@ -236,6 +246,8 @@ model ScheduledWorkout {
   workoutId   BigInt          @map("workout_id") @db.BigInt
   scheduledAt DateTime        @map("scheduled_at") @db.Timestamptz(6)
   cancelledAt DateTime?       @map("cancelled_at") @db.Timestamptz(6)
+  googleCalendarEventId String? @map("google_calendar_event_id") @db.VarChar(32)
+  googleCalendarSyncError String? @map("google_calendar_sync_error") @db.Text
   workout     Workout         @relation(fields: [workoutId], references: [id], onDelete: Cascade)
   session     WorkoutSession?
 

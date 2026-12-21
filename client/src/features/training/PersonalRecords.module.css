@@ -1,0 +1,55 @@
+.title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.title svg {
+  flex: none;
+  color: #386909;
+}
+
+.period,
+.date {
+  color: var(--color-muted);
+  font-size: 0.875rem;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5rem), 1fr));
+  gap: 0.65rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.record {
+  display: grid;
+  grid-template-rows: 1fr auto auto;
+  gap: 0.35rem;
+  min-width: 0;
+  padding: 0.85rem;
+  border-radius: 0.8rem;
+  background: #f0f6e8;
+  overflow-wrap: anywhere;
+}
+
+.record h3 { font-size: 0.95rem; }
+
+.record p { line-height: 1.2; }
+
+.result {
+  color: #315d0e;
+  font-size: 1.65rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.unit {
+  font-size: 0.9rem;
+  font-weight: 650;
+}
+
+@media (max-width: 480px) {
+  .grid { grid-template-columns: 1fr; }
+}

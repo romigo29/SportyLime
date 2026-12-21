@@ -1,0 +1,24 @@
+.measurementsLayout {
+  display: grid;
+  grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr);
+  align-items: start;
+  gap: 1rem;
+}
+.measurementGuide {
+  position: sticky;
+  top: 0.75rem;
+  padding: 0.75rem;
+  border: 1px solid #d5e1d1;
+  border-radius: 0.85rem;
+  background: #f5faf2;
+}
+.measurementGuide figure { flex: 0 0 40%; }
+.measurementGuide svg path[data-selected="false"] { display: none; }
+.measurementGuide svg path[data-selected="true"] { fill: #357a25; cursor: default; }
+.measurementGuide p { margin: 0.55rem 0 0; color: var(--color-muted); font-size: 0.82rem; text-align: center; }
+.measurementGuide strong { color: var(--color-ink); }
+@media (max-width: 700px) {
+  .measurementsLayout { grid-template-columns: 1fr; }
+  .measurementGuide { position: static; }
+  .measurementGuide figure { flex-basis: 3.75rem; }
+}

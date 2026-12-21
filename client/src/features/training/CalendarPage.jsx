@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { useConfirm } from "../../components/Modal.jsx";
+import { Modal, useConfirm } from "../../components/Modal.jsx";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { trainingRequest, useAction, useQuery } from "./api.js";
 import { changeDay, dateTimeInput, formatDate, formatMoment, localDate, periodQuery } from "./values.js";
 import { ExerciseTechnique, PlannedExerciseNumbers } from "./fields.jsx";
+import { GoogleCalendarReminders } from "./GoogleCalendarReminders.jsx";
 import { Button, Card, Empty, ErrorMessage, Field, PageHeader, QueryState, Status } from "./ui.jsx";
 
 const weekDays = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
@@ -21,17 +22,25 @@ function getStatus(item) {
   return ["Запланировано", "green"];
 }
 
-function ScheduleForm({ workouts, selected, day, edit, afterSave }) {
+function ScheduleForm({ workouts, selected, day, edit, afterSave, onResult }) {
   const [workoutId, setWorkout] = useState(selected ?? "");
   const [when, setWhen] = useState(edit ? dateTimeInput(edit.scheduledAt) : `${day}T18:00`);
   const action = useAction();
   function submit(event) {
     event.preventDefault();
     action.run(async () => {
-      const scheduledAt = new Date(when).toISOString();
-      await trainingRequest(edit ? `/schedule/${edit.id}` : "/schedule", {
-        method: edit ? "PATCH" : "POST", body: edit ? { scheduledAt } : { workoutId, scheduledAt }
-      });
+      let scheduledAt;
+      try {
+        scheduledAt = new Date(when).toISOString();
+        await trainingRequest(edit ? `/schedule/${edit.id}` : "/schedule", {
+          method: edit ? "PATCH" : "POST", body: edit ? { scheduledAt } : { workoutId, scheduledAt }
+        });
+      } catch (error) {
+        if (edit) throw error;
+        onResult({ title: "Не удалось запланировать тренировку", message: error.message });
+        return;
+      }
+      if (!edit) onResult({ title: "Тренировка запланирована", message: `Занятие успешно добавлено в календарь на ${formatMoment(scheduledAt)}.` });
       afterSave(localDate(scheduledAt));
     });
   }
@@ -73,6 +82,8 @@ function CalendarItem({ item, open, afterChange }) {
   return <Card className="sl-stack sl-compact">
     <div className="sl-row sl-between"><h3>{item.workout.title}</h3><Status tone={tone}>{status}</Status></div>
     <p className="sl-muted">{formatMoment(item.scheduledAt)}</p>
+    {item.googleCalendarSyncError ? <div><Status tone="orange">Google Календарь: требуется синхронизация</Status>
+      <p className="sl-muted">{item.googleCalendarSyncError}</p></div> : item.googleCalendarEventId && <div><Status>В Google Календаре</Status></div>}
     {planned && <>
       <details open={open || undefined}><summary>План и техника выполнения</summary>
         <ul className="sl-list">{item.workout.workoutExercises.map((row) => <li key={row.id}>
@@ -99,6 +110,8 @@ export function CalendarPage() {
   const validInitial = initial && /^\d{4}-\d{2}-\d{2}$/.test(initial) && !Number.isNaN(new Date(`${initial}T12:00`).getTime());
   const [day, setDay] = useState(validInitial ? initial : today);
   const [month, setMonth] = useState(startOfMonth(day));
+  const [result, setResult] = useState(null);
+  const [scheduleRevision, setScheduleRevision] = useState(0);
   const start = changeDay(month, -((new Date(`${month}T12:00`).getDay() + 6) % 7));
   const cells = Array.from({ length: 42 }, (_, index) => changeDay(start, index));
   const schedule = useQuery(`/schedule?${periodQuery(start, cells.at(-1))}`);
@@ -115,6 +128,7 @@ export function CalendarPage() {
   function afterChange(date) {
     if (date) select(date);
     schedule.reload();
+    setScheduleRevision((value) => value + 1);
   }
   return <div className="sl-stack">
     <PageHeader title="Календарь" />
@@ -144,7 +158,7 @@ export function CalendarPage() {
         <h2>Запланировать занятие</h2>
         <QueryState query={workouts} />
         {workouts.data && (workouts.data.length ? <ScheduleForm key={day} day={day} workouts={workouts.data}
-          selected={params.get("plan")} afterSave={afterChange} /> : <>
+          selected={params.get("plan")} afterSave={afterChange} onResult={setResult} /> : <>
           <p>Добавьте программу, чтобы назначить занятие.</p>
           <div><Button to="/dashboard/workouts">К тренировкам</Button></div>
         </>)}
@@ -154,5 +168,8 @@ export function CalendarPage() {
     {schedule.data && ((grouped.get(day) ?? []).length ? (grouped.get(day) ?? []).map((item) => (
       <CalendarItem key={item.id} item={item} open={params.get("workout") === item.id} afterChange={afterChange} />
     )) : <Empty title="На этот день занятий нет" />)}
+    <GoogleCalendarReminders day={day} workouts={workouts.data ?? []} selectedWorkout={params.get("plan")}
+      selectDay={select} onResult={setResult} revision={scheduleRevision} onSync={schedule.reload} />
+    {result && <Modal title={result.title} message={result.message} dismiss={() => setResult(null)} />}
   </div>;
 }

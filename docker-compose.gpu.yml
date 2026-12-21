@@ -1,6 +1,13 @@
 services:
+  api:
+    environment:
+      OLLAMA_REQUIRE_GPU: "true"
   ollama:
     gpus: all
+    cpus: 6.0
+    mem_limit: 4g
     environment:
       OLLAMA_LLM_LIBRARY: ${OLLAMA_GPU_LIBRARY:-cuda_v12}
       OLLAMA_VULKAN: "0"
+      LD_LIBRARY_PATH: /usr/lib/ollama:/usr/lib/ollama/${OLLAMA_GPU_LIBRARY:-cuda_v12}
+      GGML_BACKEND_PATH: /usr/lib/ollama/${OLLAMA_GPU_LIBRARY:-cuda_v12}/libggml-cuda.so

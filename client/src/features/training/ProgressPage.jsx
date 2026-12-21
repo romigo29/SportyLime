@@ -4,6 +4,8 @@ import { changeDay, dateTimeInput, formatDate, formatDuration, formatMoment, for
 import { GoalCard } from "./GoalsPage.jsx";
 import { DeleteHistoryWorkout } from "./DeleteHistoryWorkout.jsx";
 import { MeasurementFields } from "./MeasurementFields.jsx";
+import { MeasurementHistory } from "./MeasurementHistory.jsx";
+import { PersonalRecords } from "./PersonalRecords.jsx";
 import { SessionMuscleLoad } from "./SessionMuscleLoad.jsx";
 import { BarChart, Button, Card, Empty, ErrorMessage, Field, Options, PageHeader, QueryState } from "./ui.jsx";
 
@@ -13,6 +15,7 @@ const metrics = {
   volume: { label: "Силовой объём", unit: "кг" }
 };
 const dateLabel = (date) => formatDate(date, { day: "numeric", month: "numeric" });
+const measurementChartLimit = 20;
 
 function usePeriod() {
   const [from, setFrom] = useState(changeDay(localDate(), -29));
@@ -48,94 +51,124 @@ function trainingPoints(days, from, to, field) {
   return points;
 }
 
-function MeasurementForm({ types, close, reload }) {
+function MeasurementForm({ types, latest, close, onSaved }) {
   const [initialDate] = useState(dateTimeInput);
   const [recordedAt, setDate] = useState(initialDate);
   const [values, setValues] = useState({});
   const action = useAction();
+  const filled = Object.entries(values).filter(([, value]) => value !== "")
+    .map(([metricTypeId, value]) => ({ metricTypeId, value: Number(value) }));
   function submit(event) {
     event.preventDefault();
+    if (!filled.length) return;
     action.run(async () => {
-      const filled = Object.entries(values).filter(([, value]) => value !== "").map(([metricTypeId, value]) => ({ metricTypeId, value: Number(value) }));
-      await trainingRequest("/progress", {
+      const saved = await trainingRequest("/progress", {
         method: "POST",
         body: { recordedAt: recordedAt === initialDate ? undefined : new Date(recordedAt).toISOString(), values: filled }
       });
-      reload();
-      close();
+      onSaved(saved, filled[0].metricTypeId);
     });
   }
   return <Card className="sl-tint">
     <form className="sl-form" onSubmit={submit}>
-      <h2>Новый замер</h2>
-      <Field label="Дата и время замера" type="datetime-local" required value={recordedAt} onChange={(event) => setDate(event.target.value)} />
-      <MeasurementFields types={types} values={values}
-        onChange={(id, value) => setValues((current) => ({ ...current, [id]: value }))} />
+      <h3>Новый замер</h3>
+      <Field label="Дата и время замера" type="datetime-local" required value={recordedAt} disabled={action.busy}
+        onChange={(event) => setDate(event.target.value)} />
+      <MeasurementFields types={types} latest={latest} values={values} disabled={action.busy}
+        onChange={(changes) => setValues((current) => ({ ...current, ...changes }))} />
       <ErrorMessage message={action.error} />
-      <div className="sl-actions"><Button variant="quiet" onClick={close}>Закрыть</Button>
-        <Button type="submit" disabled={action.busy}>Сохранить замер</Button></div>
+      <div className="sl-actions"><Button variant="quiet" onClick={close} disabled={action.busy}>Отмена</Button>
+        <Button type="submit" disabled={action.busy || !filled.length}>Сохранить значения</Button></div>
     </form>
   </Card>;
 }
 
-function Measurements({ records, types }) {
-  const [selected, setSelected] = useState("");
+function NewMeasurement({ types, close, onSaved }) {
+  const latest = useQuery("/profile");
+  return <>
+    <QueryState query={latest} />
+    {latest.data ? <MeasurementForm types={types} latest={latest.data} close={close} onSaved={onSaved} /> :
+      <div><Button variant="quiet" onClick={close}>Отмена</Button></div>}
+  </>;
+}
+
+function Measurements({ query, types, selected, onSelect, period }) {
   const metric = types.find(({ id }) => id === selected) ?? types[0];
   if (!metric) return null;
+  const records = query.data ?? [];
   const series = records.flatMap((item) => item.values.filter(({ metricTypeId }) => metricTypeId === metric.id)
     .map(({ value }) => ({ date: item.recordedAt, value: Number(value) })));
-  const chart = series.slice(0, 20).reverse();
+  const ascending = series.slice().reverse();
+  const chart = ascending.length <= measurementChartLimit ? ascending :
+    Array.from({ length: measurementChartLimit }, (_, index) =>
+      ascending[Math.round(index * (ascending.length - 1) / (measurementChartLimit - 1))]);
   const delta = series.length > 1 ? series[0].value - series.at(-1).value : null;
   return <Card className="sl-stack">
-    <div className="sl-row sl-between"><h2>Динамика замеров</h2>
-      <Field label="Показатель тела"><select value={metric.id} onChange={(event) => setSelected(event.target.value)}>
+    <div className="sl-row sl-between"><h3>Динамика замеров</h3>
+      <Field label="Показатель тела"><select value={metric.id} onChange={(event) => onSelect(event.target.value)}>
         {types.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
       </select></Field>
     </div>
-    {chart.length ? <>
+    {period.valid && <p className="sl-muted">{formatDate(period.from)} — {formatDate(period.to)}</p>}
+    <QueryState query={query} />
+    {query.data && (chart.length ? <>
       <p>{metric.name} · {formatNumber(series[0].value)} {metric.unit}
         {delta !== null && ` · изменение ${delta > 0 ? "+" : ""}${formatNumber(delta)} ${metric.unit}`}</p>
-      <BarChart unit={metric.unit} points={chart.map((item) => ({ label: dateLabel(item.date), value: item.value }))} />
-      <details><summary>Все замеры за период</summary>
-        <ul className="sl-list">{records.map((item) => <li key={item.id}><strong>{formatMoment(item.recordedAt)}</strong>
-          {item.values.map(({ metricType, value }) => <span key={metricType.id}> · {metricType.name} {formatNumber(value)} {metricType.unit}</span>)}</li>)}</ul>
-      </details>
-    </> : <p className="sl-muted">Замеров по этому показателю за период нет.</p>}
+      <BarChart unit={metric.unit} points={chart.map((item) => ({
+        label: dateLabel(item.date), detail: formatMoment(item.date), value: item.value
+      }))} />
+    </> : <p className="sl-muted">Замеров по этому показателю за период нет.</p>)}
+    {records.length > 0 && <MeasurementHistory records={records} selectedMetricId={metric.id} />}
   </Card>;
 }
 
 export function ProgressPage() {
   const period = usePeriod();
-  const query = useQuery(period.valid ? `/progress?${periodQuery(period.from, period.to)}` : null);
+  const dateQuery = period.valid ? periodQuery(period.from, period.to) : null;
+  const query = useQuery(dateQuery ? `/progress?${dateQuery}` : null);
+  const measurementQuery = useQuery(dateQuery ? `/progress/measurements?${dateQuery}` : null);
   const catalog = useQuery("/catalog");
   const [field, setField] = useState("count");
   const [measuring, setMeasuring] = useState(false);
+  const [savedMeasurement, setSavedMeasurement] = useState(null);
+  const [selectedMetric, setSelectedMetric] = useState("");
   const data = query.data;
+
+  function measurementSaved(record, metricTypeId) {
+    setSelectedMetric(metricTypeId);
+    setSavedMeasurement(record);
+    setMeasuring(false);
+    measurementQuery.reload();
+  }
+
   return <div className="sl-stack">
     <PageHeader title="Прогресс" />
-    <div><Button onClick={() => setMeasuring(true)}>Добавить замер</Button></div>
-    <QueryState query={catalog} />
-    {measuring && catalog.data && <MeasurementForm types={catalog.data.metricTypes} close={() => setMeasuring(false)} reload={query.reload} />}
     <PeriodFields period={period}>
       <Field label="Показатель графика"><Options options={Object.fromEntries(Object.entries(metrics).map(([key, item]) => [key, item.label]))}
         value={field} onChange={(event) => setField(event.target.value)} /></Field>
     </PeriodFields>
     <QueryState query={query} />
+    {data && <Card className="sl-stack">
+      <h2>{metrics[field].label} за период</h2>
+      <BarChart wholeNumbers={field === "count"} unit={metrics[field].unit} points={trainingPoints(data.days, period.from, period.to, field)} />
+    </Card>}
+    <section className="sl-stack" aria-labelledby="progress-measurements">
+      <h2 className="sl-section-title" id="progress-measurements">Замеры</h2>
+      <div className="sl-row">
+        <Button disabled={measuring || !catalog.data} onClick={() => {
+          setSavedMeasurement(null);
+          setMeasuring(true);
+        }}>Создать замер</Button>
+        {savedMeasurement && <span role="status">Замер сохранён · {formatMoment(savedMeasurement.recordedAt)}</span>}
+      </div>
+      <QueryState query={catalog} />
+      {measuring && catalog.data && <NewMeasurement types={catalog.data.metricTypes}
+        close={() => setMeasuring(false)} onSaved={measurementSaved} />}
+      {catalog.data && <Measurements query={measurementQuery} types={catalog.data.metricTypes}
+        selected={selectedMetric} onSelect={setSelectedMetric} period={period} />}
+    </section>
     {data && <>
-      <div className="sl-grid">{Object.entries(metrics).map(([key, { label, unit }]) => (
-        <Card key={key} className="sl-tint sl-stack sl-compact"><h2>{label}</h2><strong className="sl-metric">{formatNumber(data.summary[key])} {unit}</strong></Card>
-      ))}</div>
-      <Card className="sl-stack">
-        <h2>{metrics[field].label} за период</h2>
-        <BarChart wholeNumbers={field === "count"} unit={metrics[field].unit} points={trainingPoints(data.days, period.from, period.to, field)} />
-      </Card>
-      {catalog.data && <Measurements records={data.measurements} types={catalog.data.metricTypes} />}
-      <Card className="sl-stack sl-compact">
-        <h2>Личные рекорды за период</h2>
-        {data.personalRecords.length ? <ul className="sl-list">{data.personalRecords.map((item) => (
-          <li key={item.id} className="sl-row sl-between"><strong>{item.name}</strong><span>{formatNumber(item.value)} {item.unit} · {formatDate(item.date)}</span></li>
-        ))}</ul> : <p className="sl-muted">За выбранный период новых рекордов нет.</p>}
-      </Card>
+      <PersonalRecords records={data.personalRecords} from={period.from} to={period.to} />
       {data.goals.length > 0 && <><h2 className="sl-section-title">Текущие цели</h2>
         <div className="sl-grid">{data.goals.map((goal) => <GoalCard key={goal.id} goal={goal} />)}</div></>}
     </>}

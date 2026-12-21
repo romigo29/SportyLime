@@ -87,7 +87,7 @@ export function archiveGoal(userId, id) {
   return prisma.userGoal.update({ where: { id, userId }, data: { status: "archived" } });
 }
 
-function measurements(userId, period = {}) {
+export function listMeasurements(userId, period = {}) {
   return prisma.progressRecord.findMany({
     where: { userId, recordedAt: { gte: period.from, lt: period.to } },
     include: { values: { include: { metricType: true } } },
@@ -102,7 +102,7 @@ async function goalProgress(userId, calendar, includeVisuals = false) {
   if (!goals.length) return [];
   const [sessions, records] = await Promise.all([
     goals.some((goal) => goal.goalType !== "metric") ? listCompleted(userId) : [],
-    goals.some((goal) => goal.goalType === "metric") ? measurements(userId) : []
+    goals.some((goal) => goal.goalType === "metric") ? listMeasurements(userId) : []
   ]);
   return goals.map((goal) => {
     const start = isoDay(goal.startDate);
@@ -192,7 +192,7 @@ export async function getProgress(userId, period) {
   const calendar = dates(period.timeZone);
   const [allSessions, records, goals] = await Promise.all([
     listCompleted(userId, { to: period.to }),
-    measurements(userId, period),
+    listMeasurements(userId, period),
     goalProgress(userId, calendar, true)
   ]);
   const sessions = allSessions.filter((item) => !period.from || item.endedAt >= period.from).map(sessionSummary);

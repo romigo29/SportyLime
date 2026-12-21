@@ -7,14 +7,13 @@ import { MusclePicker } from "../../features/training/MusclePicker.jsx";
 import { ErrorMessage, QueryState } from "../../features/training/ui.jsx";
 import { optionalNumber } from "../../features/training/values.js";
 import { profileDefaults } from "../../features/training/fields.jsx";
-import { InteractiveProfilePreferences, InteractiveProfileRhythm, matchingProfileExercises, ProfileExerciseChoices,
-  ProfileMeasurements } from "../../features/training/InteractiveProfileFields.jsx";
+import { InteractiveProfilePreferences, InteractiveProfileRhythm, ProfileMeasurements } from "../../features/training/InteractiveProfileFields.jsx";
 import styles from "./ProfileSetupPage.module.css";
 
 const steps = [
   ["Расскажите о себе", "Эта информация поможет настроить приложение под ваши цели."],
   ["Дополнительные параметры", "Выберите удобный ритм тренировок. Позже параметры можно изменить в профиле."],
-  ["Какие мышцы хотите тренировать?", "Выберите одну или несколько групп. Подходящие упражнения можно добавить в черновик тренировки."]
+  ["Какие мышцы хотите тренировать?", "Выберите одну или несколько групп мышц."]
 ];
 
 export function ProfileSetupPage() {
@@ -24,12 +23,9 @@ export function ProfileSetupPage() {
   const step = state?.profileSetupStep ?? 1;
   const [form, setForm] = useState({ ...profileDefaults, heightCm: 170, weightKg: 60 });
   const [muscles, setMuscles] = useState([]);
-  const [chosen, setChosen] = useState([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
   const catalog = useQuery(step === 3 ? "/auth/catalog" : null, onboardingRequest);
-  const exercises = matchingProfileExercises(catalog.data, muscles);
-  const selectedExercises = chosen.filter((id) => exercises.some((exercise) => exercise.id === id));
 
   function select(name, value) {
     setForm((current) => ({ ...current, [name]: value }));
@@ -44,10 +40,8 @@ export function ProfileSetupPage() {
     setIsSubmitting(true);
     setError("");
     try {
-      const params = new URLSearchParams(selectedExercises.map((id) => ["exercise", id]));
       await completeProfile({ ...form, targetMuscleGroupIds: muscles,
-        heightCm: optionalNumber(form.heightCm), weightKg: optionalNumber(form.weightKg) },
-      selectedExercises.length ? `/dashboard/workouts/new?${params}` : "/dashboard");
+        heightCm: optionalNumber(form.heightCm), weightKg: optionalNumber(form.weightKg) });
     } catch (requestError) {
       setError(requestError.message);
     } finally {
@@ -87,18 +81,13 @@ export function ProfileSetupPage() {
         ) : (
           <>
             <QueryState query={catalog} />
-            {catalog.data && <MusclePicker groups={catalog.data.muscleGroups} selected={muscles} onChange={(ids) => {
-              setMuscles(ids);
-              const matches = matchingProfileExercises(catalog.data, ids);
-              setChosen((previous) => previous.filter((id) => matches.some((exercise) => exercise.id === id)));
-            }} />}
-            {muscles.length > 0 && <ProfileExerciseChoices exercises={exercises} chosen={selectedExercises}
-              onChange={setChosen} disabled={isSubmitting} />}
+            {catalog.data && <MusclePicker groups={catalog.data.muscleGroups} selected={muscles} onChange={setMuscles} />}
             <ErrorMessage message={error} />
             <div className={styles.actions}>
               <button className={styles.secondary} type="button" disabled={isSubmitting} onClick={() => navigate(-1)}>Назад</button>
-              <button className={styles.primary} type="submit" disabled={isSubmitting}>{isSubmitting ? "Сохраняем…" :
-                selectedExercises.length ? "Перейти к тренировке" : "Завершить настройку"}</button>
+              <button className={styles.primary} type="submit" disabled={isSubmitting}>
+                {isSubmitting ? "Сохраняем…" : "Завершить настройку"}
+              </button>
             </div>
           </>
         )}

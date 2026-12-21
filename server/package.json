@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "start": "node src/server.js",
-    "test": "node --test test/functional.test.js test/next-set.test.js",
+    "test": "node --test test/functional.test.js test/equipment-recognition.test.js test/google-calendar.test.js test/next-set.test.js",
     "test:load": "node test/load.mjs",
     "dev": "node --watch src/server.js",
     "db:generate": "prisma generate",
