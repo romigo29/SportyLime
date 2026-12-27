@@ -185,46 +185,50 @@ export function GoogleCalendarReminders({ day, workouts, selectedWorkout, select
     });
   }, [params, setParams, action, connection]);
 
-  return <Card className="sl-stack">
-    <h2>Google Календарь</h2>
-    <QueryState query={connection} />
-    <ErrorMessage message={denied ? "Подключение Google Календаря отменено" : action.error} />
-    {connection.data && (connection.data.configured ? <>
-      {connection.data.connected && !connection.loading && <label className="sl-row sl-google-calendar-autosync">
-        <input type="checkbox" checked={connection.data.autoSync} disabled={action.busy}
-          onChange={(event) => { const autoSync = event.target.checked; action.run(async () => {
-            await trainingRequest(base + "/sync/settings", { method: "PATCH", body: { autoSync } });
-            connection.reload();
-          }); }} />
-        Автоматическая синхронизация
-      </label>}
-      <div className="sl-row">
-        <Button variant="secondary" disabled={action.busy} onClick={() => action.run(async () => {
-          const { url } = await trainingRequest(base + "/authorize", { method: "POST" });
-          window.location.assign(url);
-        })}>{connection.data.connected ? "Переподключить Google Календарь" : "Подключить Google Календарь"}</Button>
-        {connection.data.connected && <Button variant="quiet" disabled={action.busy} onClick={() => action.run(async () => {
-          await trainingRequest(base + "/connection", { method: "DELETE" });
-          connection.reload();
-        })}>Отключить</Button>}
-        {connection.data.connected && !connection.loading && <Button disabled={action.busy} onClick={() => action.run(async () => {
-          setSummary(null);
-          const result = await trainingRequest(base + "/sync", { method: "POST" });
-          setSummary(result);
-          setSyncRevision((value) => value + 1);
-          onSync?.();
-        })}>{action.busy ? "Выполняется…" : "Синхронизировать тренировки"}</Button>}
-      </div>
-      {connection.data.connected && !connection.loading && <>
-        {summary && <div className="sl-stack sl-compact" role="status">
-          <p><strong>Добавлено {summary.created} · обновлено {summary.updated} · без изменений {summary.unchanged} · удалено {summary.removed}</strong></p>
-          {summary.failures.length > 0 && <><p>Не удалось синхронизировать {summary.failures.length} занятий:</p>
-            <ul className="sl-list">{summary.failures.map((item) => <li key={item.id}><strong>{item.title}</strong><p className="sl-muted">{item.message}</p></li>)}</ul>
+  return <Card>
+    <details className="sl-google-calendar-widget" open>
+      <summary><h2>Google Календарь</h2></summary>
+      <div className="sl-stack">
+        <QueryState query={connection} />
+        <ErrorMessage message={denied ? "Подключение Google Календаря отменено" : action.error} />
+        {connection.data && (connection.data.configured ? <>
+          {connection.data.connected && !connection.loading && <label className="sl-row sl-google-calendar-autosync">
+            <input type="checkbox" checked={connection.data.autoSync} disabled={action.busy}
+              onChange={(event) => { const autoSync = event.target.checked; action.run(async () => {
+                await trainingRequest(base + "/sync/settings", { method: "PATCH", body: { autoSync } });
+                connection.reload();
+              }); }} />
+            Автоматическая синхронизация
+          </label>}
+          <div className="sl-row">
+            <Button variant="secondary" disabled={action.busy} onClick={() => action.run(async () => {
+              const { url } = await trainingRequest(base + "/authorize", { method: "POST" });
+              window.location.assign(url);
+            })}>{connection.data.connected ? "Переподключить Google Календарь" : "Подключить Google Календарь"}</Button>
+            {connection.data.connected && <Button variant="quiet" disabled={action.busy} onClick={() => action.run(async () => {
+              await trainingRequest(base + "/connection", { method: "DELETE" });
+              connection.reload();
+            })}>Отключить</Button>}
+            {connection.data.connected && !connection.loading && <Button disabled={action.busy} onClick={() => action.run(async () => {
+              setSummary(null);
+              const result = await trainingRequest(base + "/sync", { method: "POST" });
+              setSummary(result);
+              setSyncRevision((value) => value + 1);
+              onSync?.();
+            })}>{action.busy ? "Выполняется…" : "Синхронизировать тренировки"}</Button>}
+          </div>
+          {connection.data.connected && !connection.loading && <>
+            {summary && <div className="sl-stack sl-compact" role="status">
+              <p><strong>Добавлено {summary.created} · обновлено {summary.updated} · без изменений {summary.unchanged} · удалено {summary.removed}</strong></p>
+              {summary.failures.length > 0 && <><p>Не удалось синхронизировать {summary.failures.length} занятий:</p>
+                <ul className="sl-list">{summary.failures.map((item) => <li key={item.id}><strong>{item.title}</strong><p className="sl-muted">{item.message}</p></li>)}</ul>
+              </>}
+            </div>}
+            <RemindersForDay key={`${day}:${revision}:${syncRevision}`} day={day} workouts={workouts}
+              selectedWorkout={selectedWorkout} selectDay={selectDay} onResult={onResult} />
           </>}
-        </div>}
-        <RemindersForDay key={`${day}:${revision}:${syncRevision}`} day={day} workouts={workouts}
-          selectedWorkout={selectedWorkout} selectDay={selectDay} onResult={onResult} />
-      </>}
-    </> : <p className="sl-muted">Подключение Google Календаря пока недоступно.</p>)}
+        </> : <p className="sl-muted">Подключение Google Календаря пока недоступно.</p>)}
+      </div>
+    </details>
   </Card>;
 }

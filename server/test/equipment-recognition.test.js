@@ -8,7 +8,7 @@ process.env.OLLAMA_BASE_URL = "http://localhost:11434";
 process.env.OLLAMA_MODEL = "qwen3-vl:4b-instruct";
 
 const { prisma } = await import("../src/lib/prisma.js");
-const { recognizeEquipment } = await import("../src/modules/equipment/recognition.js");
+const { recognizeEquipment, warmupEquipmentModel } = await import("../src/modules/equipment/recognition.js");
 const { env } = await import("../src/config/env.js");
 
 test("equipment recognition keeps the model warm and reuses only successful results for the current catalog", async (t) => {
@@ -29,21 +29,38 @@ test("equipment recognition keeps the model warm and reuses only successful resu
 
   const result = [{ key: item.key, name: item.name }];
   assert.deepEqual(await recognizeEquipment(photo), result);
-  assert.equal(requests[0].keep_alive, "5m");
+  assert.equal(requests[0].keep_alive, env.OLLAMA_KEEP_ALIVE);
   assert.equal(requests[0].think, false);
   assert.equal(requests[0].options.num_ctx, 4096);
   assert.equal(requests[0].options.num_predict, 64);
   const image = Buffer.from(requests[0].messages[1].images[0], "base64");
   assert.equal((await sharp(image).metadata()).width, 768);
-  assert.deepEqual(await recognizeEquipment(photo), result);
+  const sources = [];
+  assert.deepEqual(await recognizeEquipment(photo, { onSource: (source) => sources.push(source) }), result);
   assert.equal(requests.length, 1);
+  assert.deepEqual(await recognizeEquipment(photo, { bypassCache: true, onSource: (source) => sources.push(source) }), result);
+  assert.deepEqual(sources, ["cache", "model"]);
+  assert.equal(requests.length, 2);
 
   item.recognitionDescription = "A single short bar with two weights.";
   unavailable = true;
   await assert.rejects(recognizeEquipment(photo), { status: 503 });
   unavailable = false;
   assert.deepEqual(await recognizeEquipment(photo), result);
-  assert.equal(requests.length, 3);
+  assert.equal(requests.length, 4);
+});
+
+test("startup preloads the model and concurrent warmups share the request", async (t) => {
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    calls.push({ url, body: JSON.parse(options.body) });
+    return Response.json({ done: true });
+  });
+  await Promise.all([warmupEquipmentModel(), warmupEquipmentModel()]);
+  assert.equal(calls.length, 1);
+  assert.ok(calls[0].url.endsWith("/api/generate"));
+  assert.equal(calls[0].body.model, env.OLLAMA_MODEL);
+  assert.equal(calls[0].body.keep_alive, env.OLLAMA_KEEP_ALIVE);
 });
 
 test("GPU mode retries once and refuses CPU inference", async (t) => {
@@ -72,58 +89,30 @@ test("GPU mode retries once and refuses CPU inference", async (t) => {
   assert.deepEqual(await recognizeEquipment(photo), [{ key: "jump-rope", name: "Скакалка" }]);
   const chat = requests.find(({ url }) => url.endsWith("/api/chat"));
   assert.equal(chat.body.options.num_gpu, 99);
-  assert.equal(chat.body.keep_alive, "5m");
+  assert.equal(chat.body.keep_alive, env.OLLAMA_KEEP_ALIVE);
 });
 
-test("cloud recognition uses the free model and a separate cache without falling back to Ollama", async (t) => {
+test("recognition validates local model output before caching", async (t) => {
   const equipment = prisma.equipment;
-  const key = env.OPENROUTER_API_KEY;
-  const nvidiaKey = env.NVIDIA_API_KEY;
-  t.after(() => {
-    prisma.equipment = equipment;
-    env.OPENROUTER_API_KEY = key;
-    env.NVIDIA_API_KEY = nvidiaKey;
-  });
-  env.OPENROUTER_API_KEY = "mock-key";
-  env.NVIDIA_API_KEY = "";
+  t.after(() => { prisma.equipment = equipment; });
   prisma.equipment = { findMany: async () => [
-    { key: "dumbbell", name: "Гантель", recognitionDescription: "A short handle with two weights" },
     { key: "barbell", name: "Штанга", recognitionDescription: "A long bar" }
   ] };
   const photo = await sharp({ create: { width: 200, height: 100, channels: 3, background: "green" } }).png().toBuffer();
   const requests = [];
-  let limited = false;
+  let content = '{"equipmentKeys":["unknown"]}';
   t.mock.method(globalThis, "fetch", async (url, options) => {
-    const body = JSON.parse(options.body);
-    requests.push({ url, body, headers: options.headers });
-    if (url.endsWith("/api/chat")) return Response.json({ message: { content: '{"equipmentKeys":["barbell"]}' } });
-    if (limited) return Response.json({}, { status: 429 });
-    return Response.json({ choices: [{ message: { content: '```json\n{"equipmentKeys":["dumbbell"]}\n```' } }] });
+    requests.push({ url, body: JSON.parse(options.body) });
+    return Response.json({ message: { content } });
   });
-  assert.deepEqual(await recognizeEquipment(photo, "nemotron"), [{ key: "dumbbell", name: "Гантель" }]);
-  const cloud = requests[0];
-  assert.equal(cloud.url, "https://openrouter.ai/api/v1/chat/completions");
-  assert.equal(cloud.body.model, "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free");
-  assert.equal(cloud.headers.Authorization, "Bearer mock-key");
-  assert.match(cloud.body.messages[1].content[1].image_url.url, /^data:image\/jpeg;base64,/);
-  assert.equal(cloud.body.reasoning.enabled, false);
-  assert.deepEqual(await recognizeEquipment(photo, "ollama"), [{ key: "barbell", name: "Штанга" }]);
-  assert.deepEqual(await recognizeEquipment(photo, "nemotron"), [{ key: "dumbbell", name: "Гантель" }]);
+  await assert.rejects(recognizeEquipment(photo), { status: 502 });
+  content = '{"equipmentKeys":["barbell"]}';
+  const result = [{ key: "barbell", name: "Штанга" }];
+  assert.deepEqual(await recognizeEquipment(photo), result);
+  assert.deepEqual(await recognizeEquipment(photo), result);
   assert.equal(requests.length, 2);
-  const secondPhoto = await sharp({ create: { width: 200, height: 100, channels: 3, background: "yellow" } }).png().toBuffer();
-  limited = true;
-  await assert.rejects(recognizeEquipment(secondPhoto, "nemotron"), { status: 429 });
-  assert.equal(requests.length, 3);
-  assert.equal(requests.at(-1).url, cloud.url);
-  env.OPENROUTER_API_KEY = "";
-  await assert.rejects(recognizeEquipment(secondPhoto, "nemotron"), { status: 503 });
-  assert.equal(requests.length, 3);
-  env.NVIDIA_API_KEY = "mock-nvidia-key";
-  limited = false;
-  assert.deepEqual(await recognizeEquipment(photo, "nemotron"), [{ key: "dumbbell", name: "Гантель" }]);
-  const direct = requests.at(-1);
-  assert.equal(direct.url, "https://integrate.api.nvidia.com/v1/chat/completions");
-  assert.equal(direct.body.model, "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning");
-  assert.equal(direct.body.chat_template_kwargs.enable_thinking, false);
-  assert.equal(direct.headers.Authorization, "Bearer mock-nvidia-key");
+  for (const request of requests) {
+    assert.equal(request.url, "http://localhost:11434/api/chat");
+    assert.equal(request.body.model, env.OLLAMA_MODEL);
+  }
 });

@@ -27,10 +27,10 @@ const userSchema = z.object({
 
 const mediaSchema = z.object({
   mediaType: z.enum(["image", "video"]),
-  url: z.string().trim().max(1000).refine((value) => {
-    if (/^\/exercise-demos\/[a-z-]+\.png$/.test(value)) return true;
+  url: z.string().trim().max(1000).transform((value) => value.startsWith("exercise-demos/") ? `/${value}` : value).refine((value) => {
+    if (/^\/exercise-demos\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.(?:png|jpe?g|gif|webp|avif|svg|mp4|webm|ogv)$/i.test(value)) return true;
     try { return new URL(value).protocol === "https:"; } catch { return false; }
-  }, "Введите ссылку HTTPS на демонстрационный материал"),
+  }, "Введите HTTPS-ссылку или путь к файлу в /exercise-demos/"),
   caption: z.string().trim().max(255).optional()
 });
 
@@ -141,3 +141,8 @@ function saveTemplate({ exercises, ...details }, key) {
 
 adminRouter.post("/templates", endpoint((req) => saveTemplate(validate(workoutTemplateSchema, req.body)), 201));
 adminRouter.put("/templates/:key", endpoint((req) => saveTemplate(validate(workoutTemplateSchema, req.body), req.params.key)));
+adminRouter.delete("/templates/:key", endpoint((req) => runSerializableTransaction(async (db) => {
+  const key = req.params.key;
+  await db.workout.updateMany({ where: { templateKey: key }, data: { templateKey: null } });
+  return db.workoutTemplate.delete({ where: { key } });
+})));

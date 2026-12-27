@@ -73,7 +73,7 @@ export function listWorkouts(userId) {
 export async function saveWorkout(userId, input, id) {
   const { exercises, ...details } = input;
   return runSerializableTransaction(async (db) => {
-    const existing = id ? await db.workout.findFirst({ where: { id, userId }, include: workoutInclude }) : null;
+    const existing = id ? await db.workout.findFirst({ where: { id, userId, status: "active" }, include: workoutInclude }) : null;
     if (id && !existing) throw httpError(404, "Тренировка не найдена");
     const create = exercisePlan(exercises);
     await validateExercisePlan(db, create, existing?.workoutExercises);
@@ -82,6 +82,10 @@ export async function saveWorkout(userId, input, id) {
       where: { id }, data: { ...details, workoutExercises: { deleteMany: {}, create } }, include: workoutInclude
     });
   });
+}
+
+export function archiveWorkout(userId, id) {
+  return prisma.workout.update({ where: { id, userId, status: "active" }, data: { status: "archived" } });
 }
 
 export async function copyWorkout(db, userId, templateKey, title, description, exercises) {

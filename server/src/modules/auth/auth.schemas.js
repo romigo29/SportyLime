@@ -15,6 +15,10 @@ export const password = z
   .regex(/[a-zа-яё]/i, "Добавьте в пароль букву")
   .regex(/\d/, "Добавьте в пароль цифру");
 
+export const bodyWeightSchema = z.number().min(20, "Укажите массу тела от 20 до 700 кг")
+  .max(700, "Укажите массу тела от 20 до 700 кг")
+  .refine((value) => Math.abs(value * 100 - Math.round(value * 100)) < 0.001, "Укажите не более двух знаков после запятой");
+
 export const demographicFields = {
   sex: z.enum(["male", "female"], { error: "Укажите пол" }).nullish(),
   birthDate: z.iso.date({ error: "Укажите корректную дату рождения" })

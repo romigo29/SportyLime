@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { entityId } from "../../lib/http.js";
-import { demographicFields, email, profileSetupSchema, registerSchema } from "../auth/auth.schemas.js";
+import { bodyWeightSchema, demographicFields, email, profileSetupSchema, registerSchema } from "../auth/auth.schemas.js";
 
 export const id = z.string().transform(entityId);
 const dateTime = z.iso.datetime({ offset: true, error: "Укажите дату и время" }).transform((value) => new Date(value));
@@ -56,7 +56,7 @@ export const profileSchema = profileSetupSchema.extend({
   firstName: registerSchema.shape.firstName,
   lastName: z.string().trim().max(100, "Фамилия слишком длинная"),
   email,
-  weightKg: amount(700, 0.01).nullish(),
+  weightKg: bodyWeightSchema.nullish(),
   bodyMeasurements: z.object(Object.fromEntries(
     Object.keys(bodyMeasurementNames).map((key) => [key, amount(1000, 0.01).optional()])
   )).optional()
@@ -137,12 +137,6 @@ export const periodSchema = z.object({
   to: dateTime.optional(),
   timeZone: z.string().max(80).default("UTC")
 }).refine(({ from, to }) => !from || !to || from < to, "Дата окончания должна быть позже даты начала");
-
-export const loadWeekSchema = z.object({ from: dateTime, to: dateTime, timeZone: z.string().max(80) });
-export const loadDecisionSchema = loadWeekSchema.extend({
-  groupId: id, scheduleId: id, rowId: id, beforeSets: integer(maxSets),
-  direction: z.enum(["increase", "decrease"]), decision: z.enum(["accepted", "rejected"])
-});
 
 export const workoutTemplateSchema = workoutSchema.extend({
   level: profileSetupSchema.shape.experienceLevel,

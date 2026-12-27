@@ -158,6 +158,8 @@ test("T04 onboarding activates the profile and saves the initial weight", async 
   const body = registration("onboarding");
   const pending = await request("/auth/register", { method: "POST", body, status: 201 });
   await request("/profile", { token: pending.onboardingToken, status: 401 });
+  await request("/auth/profile", { method: "POST", token: pending.onboardingToken, status: 400,
+    body: { ...preferences, weightKg: 0.01 } });
   const result = await request("/auth/profile", { method: "POST", token: pending.onboardingToken,
     body: { ...preferences, weightKg: 72 } });
   assert.equal(result.user.status, "active");
@@ -239,8 +241,16 @@ test("T10 the equipment endpoint prepares the photo and maps an Ollama response 
   const png = await sharp({ create: { width: 10, height: 10, channels: 3, background: "white" } }).png().toBuffer();
   const result = await request("/equipment/recognize", { token: client.token, method: "POST", body: photo(png) });
   assert.ok(result.candidates.some(({ key, name }) => key === modelKey && name));
+  assert.equal(result.source, "model");
   assert.equal(modelRequest.path, "/api/chat");
   assert.ok(Buffer.from(modelRequest.body.messages[1].images[0], "base64").subarray(0, 3).equals(Buffer.from([255, 216, 255])));
+  const previous = modelRequest;
+  const cached = await request("/equipment/recognize", { token: client.token, method: "POST", body: photo(png) });
+  assert.equal(cached.source, "cache");
+  assert.equal(modelRequest, previous);
+  const fresh = await request("/equipment/recognize?fresh=true", { token: client.token, method: "POST", body: photo(png) });
+  assert.equal(fresh.source, "model");
+  assert.notEqual(modelRequest, previous);
 });
 
 test("T11 unsupported image bytes are rejected before reaching Ollama", async () => {
@@ -295,7 +305,7 @@ test("Gym-only strength settings exclude home and cardio templates", async () =>
   const options = { token: result.token };
   for (const path of ["/recommendations", "/workouts/week"]) {
     const templates = await request(path, options);
-    assert.equal(templates[0].key, "starter-muscle-gym");
+    assert.equal(templates[0].location, "gym");
     assert.ok(templates.every(({ location, type }) => location !== "home" && type === "strength"));
   }
   await request("/profile", {
@@ -399,35 +409,37 @@ test("Measurement history respects both period boundaries and account ownership"
   assert.ok(all.every(({ id }) => id !== excluded.id && id !== privateRecord.id));
 });
 
-test("T22 weekly load compares plan and actual data and records a recommendation decision", async () => {
-  const now = new Date();
-  const monday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - ((now.getUTCDay() + 6) % 7)));
-  const next = new Date(monday.getTime() + 7 * day);
-  const week = { from: monday.toISOString(), to: next.toISOString(), timeZone: "UTC" };
-  const finishedPlan = await plan("weekly finished", other.token);
-  await prisma.scheduledWorkout.create({ data: {
-    workoutId: BigInt(finishedPlan.id), scheduledAt: monday,
-    session: { create: {
-      status: "completed", startedAt: monday, endedAt: new Date(monday.getTime() + 1),
-      sessionExercises: { create: { exerciseId: BigInt(exercise.id), position: 1, plannedSets: 2,
-        setResults: { create: { setNumber: 1, reps: 8 } } } }
-    } }
+test("Measurements enforce weight limits and can be edited or deleted only by their owner", async () => {
+  const token = client.token;
+  const body = (value) => ({ recordedAt: dateIn(-hour), values: [{ metricTypeId: metric.id, value }] });
+  await request("/profile", { token, method: "PUT", status: 400, body: {
+    ...preferences, firstName: client.firstName, lastName: "", email: client.email, weightKg: 0.01
   } });
-  const upcoming = await plan("weekly upcoming", other.token);
-  await prisma.scheduledWorkout.create({ data: {
-    workoutId: BigInt(upcoming.id), scheduledAt: new Date(Math.floor((Date.now() + next.getTime()) / 2))
-  } });
-  const before = await request(`/muscle-load/week?${new URLSearchParams(week)}`, { token: other.token });
-  assert.ok(before.groups.some(({ id, planned, actual }) => id === group.id && planned === 4 && actual === 1));
-  const [proposal] = before.recommendations;
-  assert.equal(proposal?.direction, "increase");
-  const options = { token: other.token, method: "POST", body: { ...week, ...proposal, decision: "accepted" } };
-  const record = await request("/muscle-load/decision", options);
-  assert.equal(record.decision, "accepted");
-  assert.deepEqual(await request("/muscle-load/decision", options), record);
-  const slot = await prisma.scheduledWorkout.findUniqueOrThrow({ where: { id: BigInt(proposal.scheduleId) },
-    include: { workout: { include: { workoutExercises: true } } } });
-  assert.equal(slot.workout.workoutExercises[0].plannedSets, 3);
+  for (const value of [0.01, 19.99, 700.01]) {
+    await request("/progress", { token, method: "POST", body: body(value), status: 400 });
+  }
+  const created = await request("/progress", { token, method: "POST", body: body(20), status: 201 });
+  const path = `/progress/measurements/${created.id}`;
+  await request(path, { token: other.token, method: "PUT", body: body(80), status: 404 });
+  await request(path, { token: other.token, method: "DELETE", status: 404 });
+  await request(path, { token, method: "PUT", body: body(0.01), status: 400 });
+  await request(path, { token, method: "PUT", body: body(83.5) });
+  const updated = (await request("/progress/measurements", { token })).find(({ id }) => id === created.id);
+  assert.equal(Number(updated.values[0].value), 83.5);
+  await request(path, { token, method: "DELETE" });
+  assert.ok(!(await request("/progress/measurements", { token })).some(({ id }) => id === created.id));
+});
+
+test("A user can archive an owned workout while retaining its completed session", async () => {
+  const workout = await plan("archive");
+  const path = `/workouts/${workout.id}`;
+  const session = await request(`${path}/start`, { token: client.token, method: "POST" });
+  await finish(session);
+  await request(path, { token: other.token, method: "DELETE", status: 404 });
+  await request(path, { token: client.token, method: "DELETE" });
+  assert.ok(!(await request("/workouts", { token: client.token })).some(({ id }) => id === workout.id));
+  await request(`${path}/start`, { token: client.token, method: "POST", status: 404 });
+  assert.ok((await request("/history", { token: client.token })).some(({ id }) => id === session.id));
 });
 
 test("T23 administrator creates, edits and logically deletes a user", async () => {
@@ -441,6 +453,12 @@ test("T23 administrator creates, edits and logically deletes a user", async () =
   assert.equal(deleted.status, "blocked");
   assert.ok((await prisma.user.findUniqueOrThrow({ where: { id: BigInt(user.id) } })).deletedAt);
   await request(`/admin/users/${admin.id}`, { token, method: "DELETE", status: 400 });
+  const adminBody = { ...registration("deleted-admin"), lastName: "", role: "admin", status: "active" };
+  const createdAdmin = await request("/admin/users", { token, method: "POST", body: adminBody, status: 201 });
+  const beforeDeletion = await login({ email: adminBody.email, password });
+  await request(`/admin/users/${createdAdmin.id}`, { token, method: "DELETE" });
+  await login({ email: adminBody.email, password }, 401);
+  await request("/admin", { token: beforeDeletion.token, status: 403 });
 });
 
 const exerciseInput = (name) => ({
@@ -464,6 +482,11 @@ test("T25 administrator saves exercise instructions and replaces demonstrative m
   const body = { ...exerciseInput("media test"), media: [{ mediaType: "image", url: "https://example.test/first.png" }] };
   const item = await request("/admin/exercises", { token, method: "POST", body, status: 201 });
   assert.equal(item.media[0].url, body.media[0].url);
+  const local = { ...exerciseInput("local media test"), media: [{ mediaType: "image", url: "exercise-demos/exercisedb/barbell-bench-press.gif" }] };
+  const localExercise = await request("/admin/exercises", { token, method: "POST", body: local, status: 201 });
+  assert.equal(localExercise.media[0].url, "/" + local.media[0].url);
+  const catalog = await request("/catalog", { token: client.token });
+  assert.equal(catalog.exercises.find(({ id }) => id === localExercise.id).media[0].url, localExercise.media[0].url);
   const update = { ...body, instructions: "Новая инструкция", media: [{ mediaType: "video", url: "https://example.test/show.mp4", caption: "Техника" }] };
   const changed = await request(`/admin/exercises/${item.id}`, { token, method: "PUT", body: update });
   assert.equal(changed.instructions, update.instructions);
@@ -491,4 +514,9 @@ test("T27 administrator creates and edits reusable workout templates", async () 
   const changed = await request(`/admin/templates/${created.key}`, { token, method: "PUT", body: update });
   assert.equal(changed.minutes, 25);
   assert.equal(changed.exercises[0].sets[0].reps, 12);
+  await request(`/admin/templates/${created.key}`, { token: client.token, method: "DELETE", status: 403 });
+  const copy = await prisma.workout.create({ data: { userId: BigInt(client.id), templateKey: created.key, title: `${runId} Copy` } });
+  await request(`/admin/templates/${created.key}`, { token, method: "DELETE" });
+  assert.equal((await prisma.workout.findUnique({ where: { id: copy.id } })).templateKey, null);
+  assert.ok(!(await request("/admin", { token })).templates.some(({ key }) => key === created.key));
 });

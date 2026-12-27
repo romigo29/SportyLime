@@ -56,13 +56,13 @@ export function ProgressBar({ value, label, orange = false }) {
   </div>;
 }
 
-export function BarChart({ points, unit, wholeNumbers = false, showValues = false }) {
+export function BarChart({ points, unit, wholeNumbers = false, showValues = false, showUnit = false }) {
   const values = points.map((point) => point.value);
   const peak = Math.max(1, ...values);
   const max = wholeNumbers ? Math.ceil(peak / 4) * 4 : peak;
   return <div className="sl-chart" aria-label={unit}>
     <div className="sl-chart-scale" aria-hidden="true">
-      {[1, 0.75, 0.5, 0.25, 0].map((value) => <span key={value}>{formatNumber(max * value)}</span>)}
+      {[1, 0.75, 0.5, 0.25, 0].map((value) => <span key={value}>{formatNumber(max * value)}{showUnit && value === 1 ? ` ${unit}` : ""}</span>)}
     </div>
     <div className="sl-chart-bars" style={{ "--bars": points.length }}>
       {points.map(({ label, detail = label, value }, index) => (

@@ -1,6 +1,5 @@
-import { profileSetupSchema, loginSchema, registerSchema } from "./auth.schemas.js";
+import { bodyWeightSchema, profileSetupSchema, loginSchema, registerSchema } from "./auth.schemas.js";
 import { validate } from "../../lib/http.js";
-import { z } from "zod";
 import {
   completeUserProfile,
   getCurrentUser,
@@ -9,7 +8,7 @@ import {
 } from "./auth.service.js";
 
 const onboardingSchema = profileSetupSchema.extend({
-  weightKg: z.number().positive().max(700).nullable().optional()
+  weightKg: bodyWeightSchema.nullish()
 });
 
 export async function register(req, res, next) {

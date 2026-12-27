@@ -75,9 +75,9 @@ export function MeasurementFields({ types, latest, values, onChange, disabled })
       }))}
       {types.filter(({ name }) => !circumferenceNames.has(name.replaceAll("ё", "е"))).map(({ id, name, unit }) => {
         const weight = name === "Масса тела";
-        return <Field key={id} label={name + ", " + unit} type="number" min="0.01"
+        return <Field key={id} label={name + ", " + unit} type="number" min={weight ? 20 : 0.01}
           max={unit === "%" ? 100 : weight ? 700 : 1000} step="0.01" disabled={disabled}
-          value={values[id] ?? (weight ? latest.weightKg : null) ?? ""}
+          value={values[id] ?? (weight && latest.weightKg >= 20 && latest.weightKg <= 700 ? latest.weightKg : "")}
           onFocus={() => setSelected(null)} onChange={(event) => onChange({ [id]: event.target.value })} />;
       })}
     </div>

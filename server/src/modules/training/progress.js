@@ -1,5 +1,6 @@
 import { prisma } from "../../lib/prisma.js";
 import { httpError } from "../../lib/http.js";
+import { bodyWeightSchema } from "../auth/auth.schemas.js";
 import { ownedSchedule, scheduleInclude } from "./schedule.js";
 import { listCompleted, sessionMuscleLoad } from "./sessions.js";
 
@@ -52,7 +53,7 @@ export async function history(userId, period) {
   }));
 }
 
-export async function saveMeasurement(userId, { recordedAt, values }) {
+export async function saveMeasurement(userId, { recordedAt, values }, id) {
   if (recordedAt > new Date()) throw httpError(400, "Дата замера должна быть не позже текущего времени");
   if (new Set(values.map((item) => item.metricTypeId)).size !== values.length) {
     throw httpError(400, "Каждый показатель можно указать один раз");
@@ -62,7 +63,18 @@ export async function saveMeasurement(userId, { recordedAt, values }) {
   if (values.some((item) => types.some(({ id, unit }) => id === item.metricTypeId && unit === "%" && item.value > 100))) {
     throw httpError(400, "Процент должен быть в пределах от 0 до 100");
   }
+  if (values.some((item) => types.some(({ id, name }) => id === item.metricTypeId && name === "Масса тела" &&
+      !bodyWeightSchema.safeParse(item.value).success))) {
+    throw httpError(400, "Укажите массу тела от 20 до 700 кг");
+  }
+  if (id) return prisma.progressRecord.update({
+    where: { id, userId }, data: { recordedAt, values: { deleteMany: {}, create: values } }
+  });
   return prisma.progressRecord.create({ data: { userId, recordedAt, values: { create: values } } });
+}
+
+export function deleteMeasurement(userId, id) {
+  return prisma.progressRecord.delete({ where: { id, userId } });
 }
 
 export async function saveGoal(userId, input, id) {

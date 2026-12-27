@@ -55,8 +55,8 @@
   .page { display: block; }
   .sidebar { position: static; height: auto; padding: 0.9rem; }
   .brand { padding-bottom: 0.8rem; }
-  .sidebar nav { display: flex; overflow-x: auto; padding-bottom: 0.2rem; }
-  .sidebar nav a { min-width: max-content; }
+  .sidebar nav { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }
+  .sidebar nav a { min-width: 0; gap: 0.45rem; padding-inline: 0.55rem; overflow-wrap: anywhere; }
   .accountLinks { display: none; }
 }
 @media (max-width: 620px) {

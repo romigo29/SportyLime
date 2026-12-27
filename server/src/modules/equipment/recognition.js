@@ -14,52 +14,7 @@ const recognitionCache = new Map();
 const cacheDurationMs = 10 * 60_000;
 const cacheLimit = 32;
 const inferenceOptions = { temperature: 0, num_ctx: 4096, num_predict: 64, num_thread: 6 };
-const nemotronModel = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning";
-
-export function isNemotronAvailable() {
-  return Boolean(env.NVIDIA_API_KEY || env.OPENROUTER_API_KEY);
-}
-
-async function recognizeWithNemotron(photo, prompt) {
-  if (!isNemotronAvailable()) throw httpError(503, "Облачное распознавание не настроено");
-  const direct = Boolean(env.NVIDIA_API_KEY);
-  const url = direct ? "https://integrate.api.nvidia.com/v1/chat/completions" : "https://openrouter.ai/api/v1/chat/completions";
-  const key = direct ? env.NVIDIA_API_KEY : env.OPENROUTER_API_KEY;
-  const signal = AbortSignal.timeout(Math.min(env.OLLAMA_TIMEOUT_MS, 45_000));
-  const started = performance.now();
-  let response;
-  let data;
-  try {
-    response = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-      body: JSON.stringify({
-        model: direct ? nemotronModel : `${nemotronModel}:free`,
-        stream: false,
-        temperature: 0,
-        max_tokens: 64,
-        ...(direct ? { top_k: 1, chat_template_kwargs: { enable_thinking: false } } : { reasoning: { enabled: false } }),
-        messages: [
-          { role: "system", content: `${prompt}\nReturn only a JSON object with the key equipmentKeys and no additional text.` },
-          { role: "user", content: [
-            { type: "text", text: "Classify the equipment in this photo." },
-            { type: "image_url", image_url: { url: `data:image/jpeg;base64,${photo.toString("base64")}` } }
-          ] }
-        ]
-      }),
-      signal
-    });
-    if (response.ok) data = await response.json();
-    else await response.body?.cancel();
-  } catch {
-    if (signal.aborted) throw httpError(504, "Облачная модель не успела обработать фотографию");
-    throw httpError(response?.ok ? 502 : 503, "Не удалось получить ответ облачной модели");
-  }
-  if (response.status === 429) throw httpError(429, "Бесплатный лимит облачной модели временно исчерпан. Попробуйте позже");
-  if (!response.ok) throw httpError(503, "Облачная модель недоступна. Проверьте подключение к интернету и настройки API");
-  console.info("Облачное распознавание Nemotron (сек.):", Math.round((performance.now() - started) / 10) / 100);
-  return data?.choices?.[0]?.message?.content;
-}
+let warmingModel;
 
 async function ollamaRequest(path, body, signal) {
   const response = await fetch(`${env.OLLAMA_BASE_URL.replace(/\/+$/, "")}${path}`, {
@@ -88,6 +43,18 @@ async function ensureGpuModel(signal, options) {
   throw httpError(503, "Видеокарта недоступна для распознавания. Попробуйте позже или выберите оборудование в фильтре");
 }
 
+export function warmupEquipmentModel() {
+  if (!warmingModel) {
+    const signal = AbortSignal.timeout(env.OLLAMA_TIMEOUT_MS);
+    const options = env.OLLAMA_REQUIRE_GPU ? { ...inferenceOptions, num_gpu: 99 } : inferenceOptions;
+    warmingModel = (env.OLLAMA_REQUIRE_GPU
+      ? ensureGpuModel(signal, options)
+      : ollamaRequest("/api/generate", { model: env.OLLAMA_MODEL, keep_alive: env.OLLAMA_KEEP_ALIVE, options }, signal))
+      .finally(() => { warmingModel = undefined; });
+  }
+  return warmingModel;
+}
+
 async function preparePhoto(buffer) {
   const isJpeg = buffer.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]));
   const isPng = buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
@@ -105,7 +72,7 @@ async function preparePhoto(buffer) {
   }
 }
 
-async function recognizePhoto(photo, equipment, provider) {
+async function recognizePhoto(photo, equipment) {
   const byKey = new Map(equipment.map((item) => [item.key, item]));
   const schema = z.strictObject({ equipmentKeys: z.array(z.enum([...byKey.keys()])).max(3) });
   const prompt = [
@@ -118,9 +85,7 @@ async function recognizePhoto(photo, equipment, provider) {
     "Catalog cues:",
     ...equipment.map(({ key, recognitionDescription }) => `${key}: ${recognitionDescription}`)
   ].join("\n");
-  const content = provider === "nemotron"
-    ? await recognizeWithNemotron(photo, prompt)
-    : await recognizeWithOllama(photo, prompt, schema);
+  const content = await recognizeWithOllama(photo, prompt, schema);
   let parsed;
   try {
     const json = content.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
@@ -141,6 +106,8 @@ async function recognizeWithOllama(photo, prompt, schema) {
 
   try {
     const options = env.OLLAMA_REQUIRE_GPU ? { ...inferenceOptions, num_gpu: 99 } : inferenceOptions;
+    const warming = warmingModel;
+    if (warming) await warming.catch(() => {});
     if (env.OLLAMA_REQUIRE_GPU) await ensureGpuModel(signal, options);
     response = await fetch(`${env.OLLAMA_BASE_URL.replace(/\/+$/, "")}/api/chat`, {
       method: "POST",
@@ -182,20 +149,24 @@ async function recognizeWithOllama(photo, prompt, schema) {
   return data?.message?.content;
 }
 
-export async function recognizeEquipment(buffer, provider = "ollama") {
+export async function recognizeEquipment(buffer, { bypassCache = false, onSource = () => {} } = {}) {
   const photo = await preparePhoto(buffer);
   const equipment = await getCatalogEquipment();
   if (!equipment.length) return [];
 
   const cacheKey = createHash("sha256").update(photo)
-    .update(provider === "nemotron" ? `${nemotronModel}:${env.NVIDIA_API_KEY ? "nvidia" : "openrouter"}` : env.OLLAMA_MODEL)
+    .update(env.OLLAMA_MODEL)
     .update(JSON.stringify(equipment.map(({ key, name, recognitionDescription }) => [key, name, recognitionDescription])))
     .digest("hex");
   const cached = recognitionCache.get(cacheKey);
-  if (cached?.expiresAt > Date.now()) return cached.candidates;
+  if (!bypassCache && cached?.expiresAt > Date.now()) {
+    onSource("cache");
+    return cached.candidates;
+  }
   recognitionCache.delete(cacheKey);
 
-  const candidates = await recognizePhoto(photo, equipment, provider);
+  onSource("model");
+  const candidates = await recognizePhoto(photo, equipment);
   if (candidates.length) {
     if (recognitionCache.size >= cacheLimit) recognitionCache.delete(recognitionCache.keys().next().value);
     recognitionCache.set(cacheKey, { candidates, expiresAt: Date.now() + cacheDurationMs });

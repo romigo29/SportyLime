@@ -1,18 +1,18 @@
 import { useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useConfirm } from "../../components/Modal.jsx";
 import { CardCarousel } from "./CardCarousel.jsx";
 import { trainingRequest, useAction, useQuery } from "./api.js";
 import { ExercisePreview } from "./ExercisePreview.jsx";
 import { MusclePicker } from "./MusclePicker.jsx";
 import { optionalNumber } from "./values.js";
-import { ExerciseNumbers, exerciseMeasures, measures, PlannedExerciseNumbers, plannedSetAt } from "./fields.jsx";
+import { ExerciseNumbers, exerciseMeasures, locations, measures, plannedSetAt, trainingTypes } from "./fields.jsx";
 import { Button, Card, Empty, ErrorMessage, Field, PageHeader, QueryState, Status } from "./ui.jsx";
 
 function WorkoutExerciseTiles({ exercises }) {
-  return <ol className="sl-exercise-tiles">{exercises.map(({ key, exercise, row }) => <li key={key}>
+  return <ol className="sl-exercise-tiles">{exercises.slice(0, 4).map(({ key, exercise }) => <li key={key}>
     <ExercisePreview exercise={exercise} />
     <strong>{exercise.name}</strong>
-    {row && <span className="sl-muted">{row.plannedSets} подх.<PlannedExerciseNumbers row={row} /></span>}
   </li>)}</ol>;
 }
 
@@ -20,35 +20,49 @@ export function WorkoutsPage() {
   const workouts = useQuery("/workouts");
   const recommended = useQuery("/recommendations");
   const action = useAction();
+  const confirm = useConfirm();
   const navigate = useNavigate();
   return <div className="sl-stack">
     <PageHeader title="Тренировки" />
     <div className="sl-row"><Button to="/dashboard/workouts/new">Создать тренировку</Button>
       <Button variant="secondary" to="/dashboard/workouts/week">Составить неделю</Button></div>
     <QueryState query={workouts} />
-    {workouts.data && (workouts.data.length ? <CardCarousel label="Мои тренировки">{workouts.data.map((item) => (
-      <Card className="sl-stack sl-compact" key={item.id}>
-        <div className="sl-row sl-between"><h2>{item.title}</h2><Status>{item.workoutExercises.length} упр.</Status></div>
+    {workouts.data && (workouts.data.length ? <div className="sl-grid sl-card-grid">{workouts.data.map((item) => (
+      <Card className="sl-stack sl-compact sl-collection-card" key={item.id}>
+        <h2>{item.title}</h2>
+        <Status>{item.workoutExercises.length} упр.</Status>
         {item.description && <p className="sl-muted">{item.description}</p>}
-        <WorkoutExerciseTiles exercises={item.workoutExercises.map((row) => ({ key: row.id, exercise: row.exercise, row }))} />
-        <div className="sl-row">
+        <WorkoutExerciseTiles exercises={item.workoutExercises.map(({ id, exercise }) => ({ key: id, exercise }))} />
+        <div className="sl-row sl-collection-card-actions">
           <Button disabled={action.busy} onClick={() => action.run(async () => {
             const session = await trainingRequest(`/workouts/${item.id}/start`, { method: "POST" });
             navigate(`/dashboard/calendar/session/${session.id}`);
           })}>Начать сейчас</Button>
           <Button variant="secondary" to={`/dashboard/workouts/${item.id}/edit`}>Редактировать</Button>
           <Button variant="secondary" to={`/dashboard/calendar?plan=${item.id}`}>Назначить</Button>
+          <Button variant="danger" disabled={action.busy} onClick={() => confirm({
+            title: "Удалить тренировку?", message: `«${item.title}» будет удалена из списка тренировок. Назначенные занятия и история сохранятся.`, label: "Удалить",
+            onConfirm: () => action.run(async () => {
+              await trainingRequest(`/workouts/${item.id}`, { method: "DELETE" });
+              workouts.reload();
+            })
+          })}>Удалить</Button>
         </div>
       </Card>
-    ))}</CardCarousel> : <Empty title="Своих тренировок пока нет"><p>Создайте тренировку или добавьте программу из подборки.</p></Empty>)}
+    ))}</div> : <Empty title="Своих тренировок пока нет"><p>Создайте тренировку или добавьте программу из подборки.</p></Empty>)}
     <h2 className="sl-section-title">Рекомендации</h2>
     <QueryState query={recommended} /><ErrorMessage message={action.error} />
     {recommended.data && (recommended.data.length ? <CardCarousel label="Рекомендации">{recommended.data.map((item) => (
-      <Card className="sl-tint sl-stack sl-compact" key={item.key}>
-        <div className="sl-row sl-between"><h3>{item.title}</h3><Status>≈ {item.minutes} мин</Status></div>
+      <Card className="sl-tint sl-stack sl-compact sl-collection-card" key={item.key}>
+        <h3>{item.title}</h3>
+        <Status>{item.exercises.length} упр. · ≈ {item.minutes} мин</Status>
+        <div className="sl-row">
+          <Status tone="gray">{locations[item.location]}</Status>
+          <Status tone="gray">{trainingTypes[item.type]}</Status>
+        </div>
         <p>{item.description}</p>
         <WorkoutExerciseTiles exercises={item.exercises.map((exercise, index) => ({ key: index, exercise }))} />
-        <div><Button disabled={action.busy} onClick={() => action.run(async () => {
+        <div className="sl-collection-card-actions"><Button disabled={action.busy} onClick={() => action.run(async () => {
           const copy = await trainingRequest(`/recommendations/${item.key}`, { method: "POST" });
           navigate(`/dashboard/workouts/${copy.id}/edit`);
         })}>Добавить к моим тренировкам</Button></div>
@@ -122,7 +136,7 @@ export function WorkoutSets({ exercise, sets, update }) {
 
 export function WorkoutForm({
   catalog, workout, initialExercises = [], templates = [], history = [], onSave, onClose, children,
-  submitLabel = "Сохранить тренировку"
+  submitLabel = "Сохранить тренировку", catalogInitiallyOpen = true
 }) {
   const action = useAction();
   const [customTitle, setTitle] = useState(workout?.title ?? null);
@@ -178,24 +192,29 @@ export function WorkoutForm({
         <WorkoutSets exercise={exercise} sets={sets} update={(operation) => updateSets(key, operation)} />
       </Card>
     ))}
-    <Card className="sl-stack sl-compact">
-      <Field label="Упражнение из каталога" type="search" placeholder="Поиск по названию" value={search}
-        onChange={(event) => setSearch(event.target.value)} />
-      {muscleOptions.length > 0 && <MusclePicker compact label="Фильтр по группам мышц" groups={muscleOptions}
-        selected={selectedMuscles} onChange={setSelectedMuscles} />}
-      {selectedMuscles.length > 0 && <div>
-        <Button variant="quiet" onClick={() => setSelectedMuscles([])}>Сбросить выбор мышц</Button>
-      </div>}
-      {rows.length >= 30 && <p className="sl-muted">В тренировке может быть до 30 упражнений.</p>}
-      {choices.length ? <ul className="sl-exercise-tiles">{choices.map((exercise) => <li key={exercise.id}>
-        <ExercisePreview exercise={exercise} />
-        <strong>{exercise.name}</strong>
-        <Button variant="secondary" disabled={rows.length >= 30} aria-label={`Добавить: ${exercise.name}`}
-          onClick={() => {
-            const row = newRow(exercise, templates, history);
-            setRows((current) => current.length < 30 ? [...current, row] : current);
-          }}>Добавить</Button>
-      </li>)}</ul> : <p className="sl-muted">Упражнения не найдены.</p>}
+    <Card>
+      <details open={catalogInitiallyOpen}>
+        <summary>Добавить упражнение из каталога</summary>
+        <div className="sl-stack sl-compact">
+          <Field label="Поиск упражнения" type="search" placeholder="Поиск по названию" value={search}
+            onChange={(event) => setSearch(event.target.value)} />
+          {muscleOptions.length > 0 && <MusclePicker compact label="Фильтр по группам мышц" groups={muscleOptions}
+            selected={selectedMuscles} onChange={setSelectedMuscles} />}
+          {selectedMuscles.length > 0 && <div>
+            <Button variant="quiet" onClick={() => setSelectedMuscles([])}>Сбросить выбор мышц</Button>
+          </div>}
+          {rows.length >= 30 && <p className="sl-muted">В тренировке может быть до 30 упражнений.</p>}
+          {choices.length ? <ul className="sl-exercise-tiles">{choices.map((exercise) => <li key={exercise.id}>
+            <ExercisePreview exercise={exercise} />
+            <strong>{exercise.name}</strong>
+            <Button variant="secondary" disabled={rows.length >= 30} aria-label={`Добавить: ${exercise.name}`}
+              onClick={() => {
+                const row = newRow(exercise, templates, history);
+                setRows((current) => current.length < 30 ? [...current, row] : current);
+              }}>Добавить</Button>
+          </li>)}</ul> : <p className="sl-muted">Упражнения не найдены.</p>}
+        </div>
+      </details>
     </Card>
     <ErrorMessage message={action.error} />
     <div className="sl-actions"><Button onClick={onClose} variant="quiet">Назад</Button>
@@ -222,7 +241,7 @@ export function WorkoutEditorPage() {
     {workoutId && workouts.data && !existing && <Empty title="Тренировка не найдена"><Button to="/dashboard/workouts">К тренировкам</Button></Empty>}
     {catalog.data && (templates.data || templates.error) && (history.data || history.error) &&
       (!workoutId || existing) && <WorkoutForm key={workoutId ?? params.toString()} catalog={catalog.data.exercises}
-      templates={templates.data} history={history.data}
+      templates={templates.data} history={history.data} catalogInitiallyOpen={!existing}
       workout={existing} onClose={() => navigate("/dashboard/workouts")} onSave={async (body) => {
         await trainingRequest(existing ? `/workouts/${existing.id}` : "/workouts", { method: existing ? "PUT" : "POST", body });
         navigate("/dashboard/workouts");

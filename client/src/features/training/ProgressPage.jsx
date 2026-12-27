@@ -72,7 +72,7 @@ function MeasurementForm({ types, latest, close, onSaved }) {
   return <Card className="sl-tint">
     <form className="sl-form" onSubmit={submit}>
       <h3>Новый замер</h3>
-      <Field label="Дата и время замера" type="datetime-local" required value={recordedAt} disabled={action.busy}
+      <Field label="Дата и время замера" type="datetime-local" required value={recordedAt} max={dateTimeInput()} disabled={action.busy}
         onChange={(event) => setDate(event.target.value)} />
       <MeasurementFields types={types} latest={latest} values={values} disabled={action.busy}
         onChange={(changes) => setValues((current) => ({ ...current, ...changes }))} />
@@ -92,7 +92,7 @@ function NewMeasurement({ types, close, onSaved }) {
   </>;
 }
 
-function Measurements({ query, types, selected, onSelect, period }) {
+function Measurements({ query, types, selected, onSelect, period, onChanged }) {
   const metric = types.find(({ id }) => id === selected) ?? types[0];
   if (!metric) return null;
   const records = query.data ?? [];
@@ -118,7 +118,7 @@ function Measurements({ query, types, selected, onSelect, period }) {
         label: dateLabel(item.date), detail: formatMoment(item.date), value: item.value
       }))} />
     </> : <p className="sl-muted">Замеров по этому показателю за период нет.</p>)}
-    {records.length > 0 && <MeasurementHistory records={records} selectedMetricId={metric.id} />}
+    {records.length > 0 && <MeasurementHistory records={records} selectedMetricId={metric.id} onChanged={onChanged} />}
   </Card>;
 }
 
@@ -139,6 +139,7 @@ export function ProgressPage() {
     setSavedMeasurement(record);
     setMeasuring(false);
     measurementQuery.reload();
+    query.reload();
   }
 
   return <div className="sl-stack">
@@ -150,7 +151,7 @@ export function ProgressPage() {
     <QueryState query={query} />
     {data && <Card className="sl-stack">
       <h2>{metrics[field].label} за период</h2>
-      <BarChart wholeNumbers={field === "count"} unit={metrics[field].unit} points={trainingPoints(data.days, period.from, period.to, field)} />
+      <BarChart showUnit wholeNumbers={field === "count"} unit={metrics[field].unit} points={trainingPoints(data.days, period.from, period.to, field)} />
     </Card>}
     <section className="sl-stack" aria-labelledby="progress-measurements">
       <h2 className="sl-section-title" id="progress-measurements">Замеры</h2>
@@ -165,7 +166,11 @@ export function ProgressPage() {
       {measuring && catalog.data && <NewMeasurement types={catalog.data.metricTypes}
         close={() => setMeasuring(false)} onSaved={measurementSaved} />}
       {catalog.data && <Measurements query={measurementQuery} types={catalog.data.metricTypes}
-        selected={selectedMetric} onSelect={setSelectedMetric} period={period} />}
+        selected={selectedMetric} onSelect={setSelectedMetric} period={period} onChanged={(record) => {
+          setSavedMeasurement(record ?? null);
+          measurementQuery.reload();
+          query.reload();
+        }} />}
     </section>
     {data && <>
       <PersonalRecords records={data.personalRecords} from={period.from} to={period.to} />
@@ -187,7 +192,7 @@ export function HistoryPage() {
     days.get(date).push(item);
   }
   return <div className="sl-stack">
-    <PageHeader title="История"><Button variant="secondary" to="/dashboard/history/load">Нагрузка за неделю</Button></PageHeader>
+    <PageHeader title="История" />
     <PeriodFields period={period} />
     <QueryState query={query} />
     {query.data && (days.size ? [...days].map(([date, items]) => <section key={date} className="sl-stack sl-compact">

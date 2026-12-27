@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useConfirm } from "../../components/Modal.jsx";
 import { Navigate, useParams } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext.jsx";
@@ -96,10 +96,10 @@ function ExerciseForm({ item, groups, onClose, onSave }) {
         <div className="sl-fields">
           <Field label="Тип"><Options options={{ image: "Изображение", video: "Видео" }} value={entry.mediaType}
             onChange={(event) => updateMedia(index, "mediaType", event.target.value)} /></Field>
-          <Field label="Ссылка" required maxLength={1000} value={entry.url} onChange={(event) => updateMedia(index, "url", event.target.value)} />
+          <Field label="Ссылка" placeholder="https://… или /exercise-demos/…" required maxLength={1000} value={entry.url} onChange={(event) => updateMedia(index, "url", event.target.value)} />
           <Field label="Подпись" maxLength={255} value={entry.caption ?? ""} onChange={(event) => updateMedia(index, "caption", event.target.value)} />
         </div>
-        <div className="sl-actions"><Button variant="danger" onClick={() => setForm((current) => ({
+        <div className="sl-actions sl-admin-media-actions"><Button variant="danger" onClick={() => setForm((current) => ({
           ...current, media: current.media.filter((_, position) => position !== index)
         }))}>Убрать материал</Button></div>
       </fieldset>)}
@@ -171,8 +171,14 @@ function AdminSection({ section }) {
   const { user, setUser } = useAuth();
   const query = useQuery(user.role === "admin" ? "/admin" : null);
   const [editing, setEditing] = useState(null);
+  const editor = useRef(null);
   const action = useAction();
   const data = query.data;
+  useEffect(() => {
+    if (!editing || !editor.current) return;
+    editor.current.focus({ preventScroll: true });
+    editor.current.scrollIntoView({ block: "start" });
+  }, [editing]);
   if (user.role !== "admin") return <Empty title="Нет доступа к управлению"><Button to="/dashboard">На главную</Button></Empty>;
   if (section === "stats") return <div className="sl-stack">
     <PageHeader title="Статистика" />
@@ -199,18 +205,26 @@ function AdminSection({ section }) {
       <div className="sl-row sl-between">
         <Button onClick={() => setEditing("new")}>{sections[section][1]}</Button>
       </div>
-      {editing && section === "users" && <UserForm key={editing.id ?? editing} item={editing === "new" ? undefined : editing}
+      {editing && <div ref={editor} className="sl-stack sl-admin-editor" tabIndex={-1}>
+      {section === "users" && <UserForm key={editing.id ?? editing} item={editing === "new" ? undefined : editing}
         onClose={close} onSave={afterSave} />}
-      {editing && section === "exercises" && <ExerciseForm key={editing.id ?? editing} item={editing === "new" ? undefined : editing}
+      {section === "exercises" && <ExerciseForm key={editing.id ?? editing} item={editing === "new" ? undefined : editing}
         groups={data.muscleGroups} onClose={close} onSave={afterSave} />}
-      {editing && section === "templates" && <TemplateForm key={editing.key ?? editing} item={editing === "new" ? undefined : editing}
-        catalog={data.exercises} onClose={close} onSave={afterSave} />}
+      {section === "templates" && <TemplateForm key={editing.key ?? editing} item={editing === "new" ? undefined : editing}
+        catalog={data.exercises} onClose={close} onSave={afterSave} />}</div>}
       <ErrorMessage message={action.error} />
-      {section === "templates" ? <div className="sl-grid">{data.templates.map((item) => <Card key={item.key} className="sl-stack sl-compact">
+      {section === "templates" ? <div className="sl-grid">{data.templates.map((item) => <Card key={item.key} className="sl-stack sl-compact sl-collection-card">
         <div className="sl-row sl-between"><h3>{item.title}</h3><Status>{levels[item.level]}</Status></div>
         <p className="sl-muted">{item.minutes} мин · {item.exercises.map(({ exercise }) => exercise.name).join(" · ")}</p>
-        <div><Button variant="secondary" onClick={() => setEditing(item)}>Редактировать</Button></div>
-      </Card>)}</div> : <div className="sl-grid">{data[section].map((item) => <Card key={item.id} className="sl-stack sl-compact">
+        <div className="sl-row sl-collection-card-actions"><Button variant="secondary" onClick={() => setEditing(item)}>Редактировать</Button>
+          <Button variant="danger" disabled={action.busy} onClick={() => showConfirmation({
+            title: "Удалить общую программу?", message: `«${item.title}» будет удалена из рекомендаций. Сохранённые копии пользователей останутся доступны.`, label: "Удалить",
+            onConfirm: () => action.run(async () => {
+              await trainingRequest(`/admin/templates/${item.key}`, { method: "DELETE" });
+              afterSave();
+            })
+          })}>Удалить</Button></div>
+      </Card>)}</div> : <div className="sl-grid">{data[section].map((item) => <Card key={item.id} className="sl-stack sl-compact sl-collection-card">
         {section === "exercises" && <ExercisePreview exercise={item} />}
         <div className="sl-row sl-between">
           <h3>{section === "users" ? `${item.firstName} ${item.lastName}` : item.name}</h3>
@@ -222,7 +236,7 @@ function AdminSection({ section }) {
           <p className="sl-muted">{item.muscleGroups.map(({ muscleGroup }) => muscleGroup.name).join(", ") || measurementTypes[item.measurementType]}</p>
           <details><summary>Техника выполнения</summary><ExerciseTechnique exercise={item} /></details>
         </>}
-        <div className="sl-row">
+        <div className="sl-row sl-collection-card-actions">
           <Button variant="secondary" onClick={() => setEditing(item)}>Редактировать</Button>
           {(section !== "users" || item.id !== user.id) && <Button variant="danger" disabled={action.busy} onClick={() => {
             showConfirmation({

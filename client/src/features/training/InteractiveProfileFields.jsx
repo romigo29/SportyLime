@@ -91,7 +91,7 @@ export function ProfileMeasurements({ value, change, weightReadOnly = false }) {
   return <div className="sl-fields">
     <Field type="number" min="50" max="270" label="Рост, см" value={value.heightCm ?? ""}
       onChange={(event) => change("heightCm", event.target.value)} />
-    <Field type="number" min="0.01" max="700" step="0.01" label={weightReadOnly ? "Последний вес, кг" : "Вес, кг"}
+    <Field type="number" min="20" max="700" step="0.01" label={weightReadOnly ? "Последний вес, кг" : "Вес, кг"}
       readOnly={weightReadOnly} value={value.weightKg ?? ""}
       onChange={(event) => change("weightKg", event.target.value)} />
   </div>;

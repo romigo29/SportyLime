@@ -7,14 +7,13 @@ import { syncScheduleChange } from "../google-calendar/google-calendar.js";
 import { getCatalog } from "./catalog.js";
 import { getProfile, saveProfile } from "./profile.js";
 import { adoptRecommendation, recommendations } from "./recommendations.js";
-import { archiveGoal, getDashboard, getGoals, getProgress, history, listMeasurements, saveGoal, saveMeasurement } from "./progress.js";
+import { archiveGoal, deleteMeasurement, getDashboard, getGoals, getProgress, history, listMeasurements, saveGoal, saveMeasurement } from "./progress.js";
 import { changeSchedule, createSchedule, listSchedule } from "./schedule.js";
-import { decideMuscleLoad, getWeeklyMuscleLoad } from "./muscle-load.js";
 import { cancelSession, changeSessionExercise, deleteCompletedSession, finishSession, getSession, sessionMuscleLoad,
   startSession, startWorkoutNow } from "./sessions.js";
-import { listWorkouts, recentExerciseSets, saveWorkout, saveWorkoutWeek } from "./workouts.js";
+import { archiveWorkout, listWorkouts, recentExerciseSets, saveWorkout, saveWorkoutWeek } from "./workouts.js";
 import {
-  goalSchema, loadDecisionSchema, loadWeekSchema, periodSchema, profileSchema, progressSchema, rescheduleSchema, scheduleSchema, sessionExerciseChangeSchema, sessionSchema, weekPlanSchema, workoutSchema
+  goalSchema, periodSchema, profileSchema, progressSchema, rescheduleSchema, scheduleSchema, sessionExerciseChangeSchema, sessionSchema, weekPlanSchema, workoutSchema
 } from "./training.schemas.js";
 
 export const trainingRouter = Router();
@@ -44,6 +43,7 @@ trainingRouter.post("/workouts/week", endpoint(async (req) => {
 trainingRouter.post("/workouts", endpoint((req) => saveWorkout(req.userId, body(workoutSchema, req)), 201));
 trainingRouter.post("/workouts/:id/start", endpoint((req) => startWorkoutNow(req.userId, paramId(req))));
 trainingRouter.put("/workouts/:id", endpoint((req) => saveWorkout(req.userId, body(workoutSchema, req), paramId(req))));
+trainingRouter.delete("/workouts/:id", endpoint((req) => archiveWorkout(req.userId, paramId(req))));
 
 trainingRouter.get("/schedule", endpoint((req) => listSchedule(req.userId, period(req))));
 async function syncScheduleResult(userId, result) {
@@ -77,13 +77,6 @@ trainingRouter.post("/sessions/:id/cancel", endpoint(async (req) => {
   return session;
 }));
 trainingRouter.get("/history", endpoint((req) => history(req.userId, period(req))));
-trainingRouter.get("/muscle-load/week", endpoint((req) => getWeeklyMuscleLoad(req.userId, validate(loadWeekSchema, req.query))));
-trainingRouter.post("/muscle-load/decision", endpoint(async (req) => {
-  const result = await decideMuscleLoad(req.userId, body(loadDecisionSchema, req));
-  if (result.decision === "accepted") await syncScheduleChange(req.userId, [result.scheduleId]);
-  return result;
-}));
-
 trainingRouter.get("/goals", endpoint((req) => getGoals(req.userId, period(req))));
 trainingRouter.post("/goals", endpoint((req) => saveGoal(req.userId, body(goalSchema, req)), 201));
 trainingRouter.put("/goals/:id", endpoint((req) => saveGoal(req.userId, body(goalSchema, req), paramId(req))));
@@ -91,6 +84,8 @@ trainingRouter.delete("/goals/:id", endpoint((req) => archiveGoal(req.userId, pa
 trainingRouter.get("/progress", endpoint((req) => getProgress(req.userId, period(req))));
 trainingRouter.get("/progress/measurements", endpoint((req) => listMeasurements(req.userId, period(req))));
 trainingRouter.post("/progress", endpoint((req) => saveMeasurement(req.userId, body(progressSchema, req)), 201));
+trainingRouter.put("/progress/measurements/:id", endpoint((req) => saveMeasurement(req.userId, body(progressSchema, req), paramId(req))));
+trainingRouter.delete("/progress/measurements/:id", endpoint((req) => deleteMeasurement(req.userId, paramId(req))));
 
 trainingRouter.use("/admin", (req, res, next) => {
   next(req.userRole === "admin" ? undefined : httpError(403, "Раздел доступен только администратору"));

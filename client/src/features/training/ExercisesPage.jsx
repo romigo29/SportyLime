@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { CardCarousel } from "./CardCarousel.jsx";
 import { useQuery } from "./api.js";
 import { EquipmentRecognition, useEquipmentRecognition } from "./EquipmentRecognition.jsx";
 import { ExercisePreview } from "./ExercisePreview.jsx";
@@ -43,18 +42,18 @@ export function ExercisesPage() {
           value={equipment} onChange={(event) => setEquipment(event.target.value)} /></Field>}
       </Card>
       {!exercises.length && <Empty title="Упражнения не найдены"><p>Попробуйте поискать по другому названию или изменить фильтры.</p></Empty>}
-      {exercises.length > 0 && <CardCarousel label="Упражнения"
-        resetKey={JSON.stringify([search.trim().toLocaleLowerCase("ru"), muscle, level, equipment])}>
+      {exercises.length > 0 && <div className="sl-grid sl-card-grid">
         {exercises.map((exercise) => (
-          <Card key={exercise.id} className="sl-stack sl-compact">
+          <Card key={exercise.id} className="sl-stack sl-compact sl-collection-card">
             <ExercisePreview exercise={exercise} />
-            <div className="sl-row sl-between"><h2>{exercise.name}</h2><Status>{levels[exercise.difficulty]}</Status></div>
+            <h2>{exercise.name}</h2>
+            <Status>{levels[exercise.difficulty]}</Status>
             <p className="sl-muted">{exercise.muscleGroups.map(({ muscleGroup }) => muscleGroup.name).join(", ") || measurementTypes[exercise.measurementType]}</p>
             <details><summary>Техника выполнения</summary><ExerciseTechnique exercise={exercise} /></details>
-            <div><Button variant="secondary" to={`/dashboard/workouts/new?exercise=${exercise.id}`}>Добавить в новую тренировку</Button></div>
+            <div className="sl-collection-card-actions"><Button variant="secondary" to={`/dashboard/workouts/new?exercise=${exercise.id}`}>Добавить в новую тренировку</Button></div>
           </Card>
         ))}
-      </CardCarousel>}
+      </div>}
       <footer className="sl-catalog-credit">
         <a href="https://oss.exercisedb.dev/docs" target="_blank" rel="noreferrer">ExerciseDB · AscendAPI</a>
       </footer>

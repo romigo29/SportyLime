@@ -34,7 +34,7 @@ function ProfileForm({ data }) {
   return <Card>
     <form className="sl-form" onSubmit={submit}>
       <h2>Личные данные</h2>
-      <div className="sl-fields">
+      <div className="sl-fields sl-profile-personal-fields">
         <Field label="Имя" required maxLength={100} value={form.firstName} onChange={(event) => change("firstName", event.target.value)} />
         <Field label="Фамилия" maxLength={100} value={form.lastName} onChange={(event) => change("lastName", event.target.value)} />
         <Field label="Email" type="email" required value={form.email} onChange={(event) => change("email", event.target.value)} />

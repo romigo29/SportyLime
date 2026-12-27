@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useAuth } from "../auth/AuthContext.jsx";
 import { useConfirm } from "../../components/Modal.jsx";
 import { useNavigate, useParams } from "react-router-dom";
 import { trainingRequest, useAction, useQuery } from "./api.js";
@@ -6,9 +7,10 @@ import { formatDuration, formatMoment, formatNumber, optionalNumber } from "./va
 import { ExercisePreview } from "./ExercisePreview.jsx";
 import { DeleteHistoryWorkout } from "./DeleteHistoryWorkout.jsx";
 import { exerciseMeasures, ExerciseTechnique, measures, plannedSetAt } from "./fields.jsx";
-import { MuscleLoadMap, SessionWeekRecommendations } from "./MuscleLoadPage.jsx";
+import { MuscleLoadMap } from "./MuscleLoadMap.jsx";
 import { SessionMuscleLoad } from "./SessionMuscleLoad.jsx";
 import { suggestNextSet } from "./next-set.js";
+import { changeDraftExercise, clearSessionDraft, readSessionDraft, writeSessionDraft } from "./session-draft.js";
 import { SessionExerciseMenu, SessionExerciseReplacement } from "./SessionExerciseOptions.jsx";
 import { Button, Card, Empty, ErrorMessage, Field, Options, PageHeader, QueryState, Status } from "./ui.jsx";
 
@@ -93,7 +95,8 @@ function SessionSets({ item, rows, previous, update, disabled, remove, feeling, 
         <td><input type="checkbox" aria-label={`Подход ${number} выполнен`} checked={Boolean(row?.completed)} disabled={disabled}
           onChange={(event) => {
             const completed = event.target.checked;
-            update(number, { completed, completedAt: completed ? Date.now() : null });
+            const values = completed ? Object.fromEntries(keys.map((key) => [key, setValue(row, plan, last, key) ?? ""])) : row?.values;
+            update(number, { values, completed, completedAt: completed ? Date.now() : null });
           }} /></td>
         {remove && <td><Button variant="quiet" aria-label={`Удалить подход ${number}`} disabled={disabled}
           onClick={() => remove(number)}>×</Button></td>}
@@ -112,13 +115,15 @@ function SessionSets({ item, rows, previous, update, disabled, remove, feeling, 
 }
 
 function SessionForm({ initialSession }) {
+  const { user } = useAuth();
   const navigate = useNavigate();
   const showConfirmation = useConfirm();
   const action = useAction();
   const [session, setSession] = useState(initialSession);
-  const [feeling, setFeeling] = useState("3");
-  const [comment, setComment] = useState("");
-  const [results, setResults] = useState({});
+  const [draft, setDraft] = useState(() => readSessionDraft(localStorage, user.id, initialSession));
+  const draftRef = useRef(draft);
+  const [draftError, setDraftError] = useState("");
+  const { feeling, comment, results } = draft;
   const [replacing, setReplacing] = useState(null);
   const [removingSet, setRemovingSet] = useState(null);
   const [editingExercise, setEditingExercise] = useState(null);
@@ -152,12 +157,31 @@ function SessionForm({ initialSession }) {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [restStarted]);
+  function saveDraft(changes, currentSession = session) {
+    const updated = { ...draftRef.current, ...changes };
+    draftRef.current = updated;
+    setDraft(updated);
+    try {
+      writeSessionDraft(localStorage, user.id, currentSession, updated);
+      setDraftError("");
+    } catch {
+      setDraftError("Не удалось сохранить черновик в браузере. Завершите тренировку перед выходом.");
+    }
+  }
+  function discardDraft() {
+    try {
+      clearSessionDraft(localStorage, user.id, session.id);
+    } catch {
+      // A storage failure must not prevent navigating to the saved result.
+    }
+  }
   function update(exerciseId, setNumber, change) {
     if (change.completedAt != null) setNow(change.completedAt);
-    setResults((current) => ({
+    const current = draftRef.current.results;
+    saveDraft({ results: {
       ...current,
       [exerciseId]: { ...current[exerciseId], [setNumber]: { ...current[exerciseId]?.[setNumber], ...change } }
-    }));
+    } });
   }
   function changeExercise(item, operation, details = {}) {
     const changed = (row) => row?.completed || Object.keys(row?.values ?? {}).length > 0;
@@ -183,16 +207,7 @@ function SessionForm({ initialSession }) {
         method: "PATCH",
         body: { operation, exerciseId: item.exerciseId, plannedSets: item.plannedSets, ...details }
       });
-      setResults((current) => {
-        const updated = { ...current };
-        if (operation === "replace" || operation === "remove") delete updated[item.id];
-        if (operation === "removeSet") {
-          updated[item.id] = Object.fromEntries(Object.entries(current[item.id] ?? {})
-            .filter(([number]) => Number(number) !== details.setNumber)
-            .map(([number, row]) => [Number(number) > details.setNumber ? Number(number) - 1 : number, row]));
-        }
-        return updated;
-      });
+      saveDraft({ results: changeDraftExercise(draftRef.current.results, item.id, operation, details.setNumber) }, next);
       setSession(next);
       setReplacing(null);
       setRemovingSet(null);
@@ -214,6 +229,7 @@ function SessionForm({ initialSession }) {
         return { id: item.id, sets };
       });
       await trainingRequest(`/sessions/${session.id}/finish`, { method: "POST", body: { exercises, feeling: Number(feeling), comment } });
+      discardDraft();
       navigate(`/dashboard/history/${session.id}`, { replace: true });
     });
   }
@@ -221,12 +237,13 @@ function SessionForm({ initialSession }) {
     setEditingExercise(null);
     action.run(async () => {
       await trainingRequest(`/sessions/${session.id}/cancel`, { method: "POST" });
+      discardDraft();
       navigate("/dashboard/calendar", { replace: true });
     });
   }
   return <form className="sl-form" onSubmit={finish}>
     <Card className="sl-row sl-between">
-      <Field label="Самочувствие сейчас"><Options options={feelings} value={feeling} onChange={(event) => setFeeling(event.target.value)} /></Field>
+      <Field label="Самочувствие сейчас"><Options options={feelings} value={feeling} onChange={(event) => saveDraft({ feeling: event.target.value })} /></Field>
       <p className="sl-muted">{rest == null ? "Отметьте выполненный подход, чтобы начать отсчёт отдыха." :
         <>После последнего подхода <strong>{formatDuration(rest)}</strong> · ориентир {formatDuration(restTarget)}</>}</p>
     </Card>
@@ -241,7 +258,6 @@ function SessionForm({ initialSession }) {
           </div></li>)}
         </ul>
       </section>}
-      <SessionWeekRecommendations />
     </Card>
     <div className="sl-session-timeline">
       {session.sessionExercises.map((item) => {
@@ -282,7 +298,8 @@ function SessionForm({ initialSession }) {
     </div>
     <Card className="sl-form">
       <h2>Итоги тренировки</h2>
-      <Field label="Комментарий"><textarea value={comment} maxLength={2000} onChange={(event) => setComment(event.target.value)} /></Field>
+      <Field label="Комментарий"><textarea value={comment} maxLength={2000} onChange={(event) => saveDraft({ comment: event.target.value })} /></Field>
+      <ErrorMessage message={draftError} />
       {!editingExercise && <ErrorMessage message={action.error} />}
       <div className="sl-actions">
         <Button variant="danger" disabled={action.busy} onClick={() => showConfirmation({
